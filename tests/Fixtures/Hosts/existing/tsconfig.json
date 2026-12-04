@@ -1,0 +1,21 @@
+{
+    "compilerOptions": {
+        "strict": true,
+        "noEmit": true,
+        "target": "ES2022",
+        "module": "ESNext",
+        "moduleResolution": "Bundler",
+        "jsx": "react-jsx",
+        "types": [
+            "vite/client"
+        ],
+        "paths": {
+            "@host/*": [
+                "./resources/js/host/*"
+            ]
+        }
+    },
+    "include": [
+        "resources/js/host/**/*.tsx"
+    ]
+}

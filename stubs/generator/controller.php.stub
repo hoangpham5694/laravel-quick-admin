@@ -1,0 +1,23 @@
+<?php
+
+namespace {{namespace}};
+
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
+
+final class {{class}}
+{
+    public function index(Request $request): Response
+    {
+        {{indexGate}}
+        return Inertia::render({{indexPage}});
+    }
+
+    public function create(Request $request): Response
+    {
+        {{createGate}}
+        return Inertia::render({{createPage}});
+    }
+{{recordMethods}}
+}

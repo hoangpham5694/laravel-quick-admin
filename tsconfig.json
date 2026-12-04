@@ -1,0 +1,25 @@
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "module": "ESNext",
+        "moduleResolution": "Bundler",
+        "jsx": "react-jsx",
+        "strict": true,
+        "noEmit": true,
+        "types": ["vite/client"],
+        "typeRoots": ["./manual-test/node_modules"],
+        "paths": {
+            "@tanstack/react-table": ["./manual-test/node_modules/@tanstack/react-table"],
+            "@lqa/*": ["./resources/js/*"],
+            "@radix-ui/react-dialog": ["./manual-test/node_modules/@radix-ui/react-dialog"],
+            "@radix-ui/react-dropdown-menu": ["./manual-test/node_modules/@radix-ui/react-dropdown-menu"],
+            "lucide-react": ["./manual-test/node_modules/lucide-react"],
+            "sonner": ["./manual-test/node_modules/sonner"],
+            "@inertiajs/react": ["./manual-test/node_modules/@inertiajs/react"],
+            "react": ["./manual-test/node_modules/@types/react"],
+            "react/*": ["./manual-test/node_modules/@types/react/*"],
+            "react-dom/*": ["./manual-test/node_modules/@types/react-dom/*"]
+        }
+    },
+    "include": ["resources/js/**/*.tsx", "manual-test/resources/js/lqa/**/*.tsx"]
+}

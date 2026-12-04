@@ -1,0 +1,15 @@
+import { Head } from '@inertiajs/react'
+import { AdminLayout } from '@lqa/components/admin-layout'
+
+export default function ResourcePage() {
+    const title = {{title}}
+
+    return (
+        <>
+            <Head title={title} />
+            <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
+        </>
+    )
+}
+
+ResourcePage.layout = AdminLayout

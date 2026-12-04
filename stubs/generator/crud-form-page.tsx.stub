@@ -1,0 +1,19 @@
+import { Head } from '@inertiajs/react'
+import { AdminLayout } from '@lqa/components/admin-layout'
+import type { CrudFormProps } from '@lqa/components/crud/types'
+import type { ResourceRecord } from {{typeImport}}
+import { ResourceForm } from {{formImport}}
+
+export default function FormPage(props: CrudFormProps<ResourceRecord>) {
+    const title = {{title}}
+
+    return (
+        <div className="grid max-w-2xl gap-5">
+            <Head title={title} />
+            <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
+            <ResourceForm {...props} />
+        </div>
+    )
+}
+
+FormPage.layout = AdminLayout

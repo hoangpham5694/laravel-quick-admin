@@ -1,0 +1,32 @@
+import { Head, Link } from '@inertiajs/react'
+import { AdminLayout } from '@lqa/components/admin-layout'
+import { button, panel } from '@lqa/components/account-fields'
+import { CrudRecordActions } from '@lqa/components/crud/record-actions'
+import { displayValue, type RecordActions } from '@lqa/components/crud/types'
+import type { ResourceRecord } from {{typeImport}}
+import { columns } from './components/columns'
+
+export default function Show({ record, actions }: { record: ResourceRecord; actions: RecordActions & { index: string } }) {
+    const title = {{title}}
+
+    return (
+        <div className="grid max-w-3xl gap-5">
+            <Head title={title} />
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
+                <Link className={button} href={actions.index}>Back to records</Link>
+            </div>
+            <dl className={panel}>
+                {columns.map((column) => (
+                    <div key={column.name} className="grid gap-1 border-b border-border pb-3 last:border-0 last:pb-0">
+                        <dt className="text-sm font-medium text-muted-foreground">{column.label}</dt>
+                        <dd className="break-words text-sm">{displayValue(record[column.name])}</dd>
+                    </div>
+                ))}
+            </dl>
+            <CrudRecordActions actions={actions} hideShow />
+        </div>
+    )
+}
+
+Show.layout = AdminLayout

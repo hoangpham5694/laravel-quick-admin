@@ -1,0 +1,11 @@
+<?php
+
+namespace {{namespace}};
+
+use HoangPhamDev\LaravelQuickAdmin\Crud\CrudFormRequest;
+
+final class {{class}} extends CrudFormRequest
+{
+    public const CONTROLLER = \{{controller}}::class;
+    public const UPDATING = {{updating}};
+}

@@ -1,0 +1,20 @@
+import { Head } from '@inertiajs/react'
+import { AdminLayout } from '@lqa/components/admin-layout'
+import { CrudTable } from '@lqa/components/crud/table'
+import type { CrudIndexProps } from '@lqa/components/crud/types'
+import type { ResourceRecord } from {{typeImport}}
+import { columns } from './components/columns'
+
+export default function Index(props: CrudIndexProps<ResourceRecord>) {
+    const title = {{title}}
+
+    return (
+        <div className="grid gap-5">
+            <Head title={title} />
+            <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
+            <CrudTable {...props} columns={columns} primaryKey={{{primaryKey}}} />
+        </div>
+    )
+}
+
+Index.layout = AdminLayout

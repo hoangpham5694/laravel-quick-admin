@@ -1,0 +1,36 @@
+{
+    "name": "hoangphamdev/laravel-quick-admin",
+    "description": "A Laravel admin package with an Inertia React interface and source code generator.",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.2",
+        "laravel/framework": "^12.0 || ^13.0",
+        "inertiajs/inertia-laravel": "^3.0",
+        "composer/semver": "^3.4"
+    },
+    "require-dev": {
+        "orchestra/testbench": "^10.11 || ^11.0",
+        "phpunit/phpunit": "^11.5.50"
+    },
+    "autoload": {
+        "psr-4": {
+            "HoangPhamDev\\LaravelQuickAdmin\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "HoangPhamDev\\LaravelQuickAdmin\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "HoangPhamDev\\LaravelQuickAdmin\\LaravelQuickAdminServiceProvider"
+            ]
+        }
+    },
+    "scripts": {
+        "test": "phpunit"
+    }
+}

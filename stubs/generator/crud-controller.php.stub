@@ -1,0 +1,29 @@
+<?php
+
+namespace {{namespace}};
+
+use HoangPhamDev\LaravelQuickAdmin\Crud\GeneratedCrud;
+use Illuminate\Http\RedirectResponse;
+use {{storeRequest}};
+use {{updateRequest}};
+
+final class {{class}} extends GeneratedCrud
+{
+    public const MODEL = \{{model}}::class;
+    public const ROUTE = {{route}};
+    public const PAGE = {{page}};
+    public const KEY = {{key}};
+    public const KEY_BITS = {{keyBits}};
+    public const KEY_UNSIGNED = {{keyUnsigned}};
+    public const FIELDS = {{fields}};
+
+    public function store({{storeClass}} $request): RedirectResponse
+    {
+        return $this->storeValidated($request);
+    }
+
+    public function update({{updateClass}} $request, string $record): RedirectResponse
+    {
+        return $this->updateValidated($request, $record);
+    }
+}

@@ -1,0 +1,20 @@
+{
+    "$schema": "https://ui.shadcn.com/schema.json",
+    "style": "new-york",
+    "rsc": false,
+    "tsx": true,
+    "tailwind": {
+        "config": "",
+        "css": "resources/css/lqa.css",
+        "baseColor": "neutral",
+        "cssVariables": true,
+        "prefix": ""
+    },
+    "aliases": {
+        "components": "@lqa/components",
+        "ui": "@lqa/components/ui",
+        "utils": "@lqa/lib/utils",
+        "lib": "@lqa/lib",
+        "hooks": "@lqa/hooks"
+    }
+}

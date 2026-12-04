@@ -1,0 +1,51 @@
+@import "tailwindcss" source(none);
+@source "../js/lqa";
+
+@theme inline {
+    --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+    --color-card: var(--card);
+    --color-sidebar: var(--sidebar);
+    --color-border: var(--border);
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-accent: var(--accent);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-destructive: var(--destructive);
+    --color-ring: var(--ring);
+}
+
+:root {
+    --background: #f8faf9;
+    --foreground: #172321;
+    --card: #ffffff;
+    --sidebar: #f2f6f4;
+    --border: #dbe4df;
+    --muted: #eef3f0;
+    --muted-foreground: #53655e;
+    --accent: #e2f1e9;
+    --accent-foreground: #135841;
+    --primary: #17634c;
+    --primary-foreground: #ffffff;
+    --destructive: #b91c1c;
+    --ring: #168463;
+}
+
+:root.dark {
+    --background: #121a18;
+    --foreground: #e7f0ec;
+    --card: #182421;
+    --sidebar: #151f1d;
+    --border: #32413b;
+    --muted: #23312d;
+    --muted-foreground: #a9bbb3;
+    --accent: #253d34;
+    --accent-foreground: #a7e6c9;
+    --primary: #9be2c1;
+    --primary-foreground: #12271e;
+    --destructive: #fda4af;
+    --ring: #85d7b2;
+}

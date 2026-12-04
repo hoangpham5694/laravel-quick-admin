@@ -1,0 +1,10 @@
+<?php
+
+namespace {{namespace}};
+
+use HoangPhamDev\LaravelQuickAdmin\Models\Admin;
+
+final class {{class}}
+{
+{{methods}}
+}

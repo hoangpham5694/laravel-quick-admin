@@ -1,0 +1,19 @@
+<?php
+
+use HoangPhamDev\LaravelQuickAdmin\Http\Middleware\AuthenticateAdmin;
+use HoangPhamDev\LaravelQuickAdmin\Http\Middleware\IsolateAdminInertiaRequests;
+use Illuminate\Support\Facades\Route;
+use Inertia\Middleware as InertiaMiddleware;
+
+$uri = trim(config('lqa.prefix').'/'.{{slug}}, '/');
+
+Route::prefix($uri)
+    ->middleware([...config('lqa.middleware'), IsolateAdminInertiaRequests::class, AuthenticateAdmin::class])
+    ->withoutMiddleware(InertiaMiddleware::class)
+    ->name({{routePrefix}})
+    ->controller(\{{controller}}::class)
+    ->group(static function (): void {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->name('create');
+{{recordRoutes}}
+    });

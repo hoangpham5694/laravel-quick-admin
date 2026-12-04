@@ -1,0 +1,16 @@
+<?php
+
+namespace {{namespace}};
+
+use Illuminate\Database\Eloquent\Model;
+
+class {{class}} extends Model
+{
+{{traits}}    protected $table = {{table}};
+    protected $connection = {{connection}};
+    protected $primaryKey = {{primaryKey}};
+    protected $fillable = {{fillable}};
+    protected $keyType = {{keyType}};
+    public $incrementing = {{incrementing}};
+    public $timestamps = {{timestamps}};
+}

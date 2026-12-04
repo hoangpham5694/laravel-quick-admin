@@ -1,0 +1,1 @@
+export const {{exportName}} = {{fields}} as const

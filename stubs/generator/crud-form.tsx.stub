@@ -1,0 +1,9 @@
+import { CrudForm } from '@lqa/components/crud/form'
+import type { CrudFormProps } from '@lqa/components/crud/types'
+import type { ResourceRecord } from {{typeImport}}
+
+const fields = {{fields}} as const
+
+export function ResourceForm(props: CrudFormProps<ResourceRecord>) {
+    return <CrudForm fields={fields} {...props} />
+}
