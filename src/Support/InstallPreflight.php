@@ -104,6 +104,10 @@ final class InstallPreflight
 
     public function checkBackend(): void
     {
+        if (!in_array(config('lqa.template', 'default'), ['default', 'shadcn-admin'], true)) {
+            throw new RuntimeException('Invalid LQA template. Set LQA_TEMPLATE to default or shadcn-admin.');
+        }
+
         if (InstalledVersions::isInstalled('hoangphamdev/simple-admin-generator')) {
             throw new RuntimeException('LQA cannot be installed in a host that uses Simple Admin Generator.');
         }

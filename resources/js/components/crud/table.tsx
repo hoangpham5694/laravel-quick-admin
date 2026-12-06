@@ -41,6 +41,9 @@ export function CrudTable<T extends object>({ columns, primaryKey, records, rowA
     const [filterValue, setFilterValue] = useState(serverFilters[initialField] ?? '')
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState('')
+    const [selection, setSelection] = useState<string[]>([])
+    const [deleting, setDeleting] = useState(false)
+    const deletingRef = useRef(false)
     const visit = useRef<{ token?: { cancel: () => void }; timer?: number; id: number }>({ id: 0 })
 
     function cancelPending() {
@@ -54,6 +57,7 @@ export function CrudTable<T extends object>({ columns, primaryKey, records, rowA
     useEffect(() => {
         cancelPending()
         setLoading(false)
+        setSelection([])
         const params = new URL(url, window.location.origin).searchParams
         setSearch(params.get('q') ?? '')
         const field = [...params.keys()].find((name) => /^filter\[.+\]$/.test(name))
@@ -74,6 +78,25 @@ export function CrudTable<T extends object>({ columns, primaryKey, records, rowA
                 if (visit.current.id === id) setError(Object.values(errors).flat()[0] ?? 'Could not load records.')
             },
             onFinish: () => { if (visit.current.id === id) setLoading(false) },
+        })
+    }
+
+    function deleteSelected() {
+        if (!actions.bulkDelete || deletingRef.current || !selection.length
+            || !window.confirm('Delete the selected records?')) return
+        deletingRef.current = true
+        cancelPending()
+        setLoading(false)
+        setDeleting(true)
+        setError('')
+        router.visit(actions.bulkDelete, {
+            method: 'post', data: { records: selection }, preserveScroll: true,
+            onSuccess: () => setSelection([]),
+            onError: (errors) => setError(Object.values(errors).flat()[0] ?? 'Could not delete selected records.'),
+            onFinish: () => {
+                deletingRef.current = false
+                setDeleting(false)
+            },
         })
     }
 
@@ -140,6 +163,10 @@ export function CrudTable<T extends object>({ columns, primaryKey, records, rowA
                             .map((size) => <option key={size} value={size}>{size}</option>)}
                     </select>
                 </label>
+                {actions.bulkDelete && <button type="button" className={button}
+                    disabled={deleting || !selection.length} onClick={deleteSelected}>
+                    {deleting ? 'Deleting…' : 'Delete selected (' + selection.length + ')'}
+                </button>}
                 {actions.create && <Link href={actions.create} className={primary + ' ml-auto'} onClick={cancelPending}>Add record</Link>}
             </div>
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
@@ -149,6 +176,7 @@ export function CrudTable<T extends object>({ columns, primaryKey, records, rowA
                     <thead className="border-b border-border text-muted-foreground">
                         {table.getHeaderGroups().map((group) => (
                             <tr key={group.id}>
+                                {actions.bulkDelete && <th scope="col" className="px-4 py-3">Select</th>}
                                 {group.headers.map((header) => {
                                     const direction = header.column.getIsSorted()
                                     return <th key={header.id} scope="col" className="px-4 py-3"
@@ -170,12 +198,20 @@ export function CrudTable<T extends object>({ columns, primaryKey, records, rowA
                     <tbody className="divide-y divide-border">
                         {table.getRowModel().rows.map((row) => (
                             <tr key={row.id}>
+                                {actions.bulkDelete && <td className="px-4 py-3">{rowActions[row.index]?.delete &&
+                                    <input type="checkbox" aria-label={'Select record ' + row.id}
+                                        checked={selection.includes(row.id)}
+                                        disabled={deleting || (selection.length >= 50 && !selection.includes(row.id))}
+                                        onChange={(event) => {
+                                            const checked = event.target.checked
+                                            setSelection((items) => checked ? [...items, row.id] : items.filter((id) => id !== row.id))
+                                        }} />}</td>}
                                 {row.getVisibleCells().map((cell) =>
                                     <td key={cell.id} className="max-w-xs break-words px-4 py-3">{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}
                                 <td className="px-4 py-3">{rowActions[row.index] && <CrudRecordActions actions={rowActions[row.index]} beforeNavigate={cancelPending} />}</td>
                             </tr>
                         ))}
-                        {!records.length && <tr><td colSpan={columns.length + 1} className="px-4 py-8 text-center">No records found.</td></tr>}
+                        {!records.length && <tr><td colSpan={columns.length + (actions.bulkDelete ? 2 : 1)} className="px-4 py-8 text-center">No records found.</td></tr>}
                     </tbody>
                 </table>
             </div>

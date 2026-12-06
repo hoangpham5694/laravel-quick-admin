@@ -12,9 +12,11 @@ final class GenerateCrudCommand extends PreviewGeneratorCommand
         {--table= : Unqualified database table (exclusive with --model)}
         {--model-class= : For --table, model basename or FQCN in the host Models namespace}
         {--connection= : Configured DB connection (must match an existing model)}
+        {--schema= : Versioned JSON file with overrides for inferred fields}
         {--route= : Kebab-case URL segment (default: plural model name or table name)}
         {--title= : Display title (default: title from the route)}
         {--with-policy : Include a policy scaffold}
+        {--with-bulk-delete : Enable scoped bulk deletion}
         {--with-menu : Create a menu entry when applying}
         {--dry-run : Validate input and preview paths without writing}';
 
@@ -31,6 +33,8 @@ final class GenerateCrudCommand extends PreviewGeneratorCommand
             $this->value('title'),
             (bool) $this->option('with-policy'),
             (bool) $this->option('with-menu'),
+            $this->value('schema'),
+            (bool) $this->option('with-bulk-delete'),
         );
     }
 }

@@ -38,6 +38,7 @@ class AdminMenuTest extends TestCase
 
         Gate::define('reports.access', static fn (Admin $admin): bool => $admin->is_super_user);
         Route::get('/report/{id}', static fn () => 'report')->name('fixture.report');
+        Route::get('/restricted', static fn () => 'restricted')->middleware('lqa.super-user')->name('fixture.restricted');
         Route::getRoutes()->refreshNameLookups();
         $shared = $this->item('Operations', ['title' => 'Operations']);
         $this->item('Home', ['parent_id' => $shared->id, 'link_type' => 'admin_path', 'target' => '/']);
@@ -52,6 +53,7 @@ class AdminMenuTest extends TestCase
         $this->item('Numeric permission', ['permission' => '0', 'link_type' => 'root_path', 'target' => '/restricted-zero']);
         $this->item('Legacy unsafe', ['link_type' => 'url', 'target' => 'javascript:alert(1)']);
         $this->item('Missing params', ['link_type' => 'route', 'target' => 'fixture.report']);
+        $this->item('Super route', ['link_type' => 'route', 'target' => 'fixture.restricted']);
 
         $this->get('/office', self::INERTIA)->assertOk()
             ->assertJsonCount(1, 'props.menu')
@@ -72,8 +74,9 @@ class AdminMenuTest extends TestCase
 
         $this->actingAs(Admin::query()->firstOrFail()->forceFill(['is_super_user' => true]), 'backoffice');
         $this->get('/office', self::INERTIA)->assertOk()
-            ->assertJsonCount(2, 'props.menu')
+            ->assertJsonCount(3, 'props.menu')
             ->assertJsonPath('props.menu.1.children.0.href', '/secret')
+            ->assertJsonPath('props.menu.2.href', url('/restricted'))
             ->assertJsonPath('props.permissions.manageMenu', true);
     }
 
@@ -153,6 +156,40 @@ class AdminMenuTest extends TestCase
         $child = AdminMenuItem::query()->where('key', 'Child')->firstOrFail();
         self::assertSame('Root', $child->parent->key);
         self::assertSame(2, AdminMenuItem::query()->count());
+    }
+
+    public function test_artisan_can_export_restore_and_protect_an_existing_menu(): void
+    {
+        $this->artisan('migrate')->assertExitCode(0);
+        $root = $this->item('Root');
+        $this->item('Child', ['parent_id' => $root->id, 'link_type' => 'admin_path', 'target' => 'articles']);
+        $file = tempnam(sys_get_temp_dir(), 'lqa-menu-');
+
+        try {
+            $this->artisan('lqa:export-menu', ['path' => $file])->assertExitCode(0);
+            $document = json_decode(file_get_contents($file), true, flags: JSON_THROW_ON_ERROR);
+            self::assertSame('Root', $document['items'][1]['parent_key']);
+            self::assertSame('articles', $document['items'][1]['target']);
+
+            $this->item('Server-only');
+            $this->artisan('lqa:import-menu', ['path' => $file])->assertExitCode(2);
+            self::assertSame(3, AdminMenuItem::query()->count());
+
+            $this->artisan('lqa:import-menu', ['path' => $file, '--force' => true])->assertExitCode(0);
+            $this->artisan('lqa:export-menu', ['path' => $file])->assertExitCode(0);
+            self::assertSame($document, json_decode(file_get_contents($file), true, flags: JSON_THROW_ON_ERROR));
+            self::assertSame(2, AdminMenuItem::query()->count());
+
+            AdminMenuItem::query()->delete();
+            $this->artisan('lqa:import-menu', ['path' => $file])->assertExitCode(0);
+            self::assertSame('Root', AdminMenuItem::query()->where('key', 'Child')->firstOrFail()->parent->key);
+
+            file_put_contents($file, '{');
+            $this->artisan('lqa:import-menu', ['path' => $file, '--force' => true])->assertExitCode(2);
+            self::assertSame(2, AdminMenuItem::query()->count());
+        } finally {
+            unlink($file);
+        }
     }
 
     public function test_database_error_during_import_rolls_back_replacement(): void

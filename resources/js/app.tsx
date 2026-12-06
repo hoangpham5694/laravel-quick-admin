@@ -9,6 +9,9 @@ void createInertiaApp({
     resolve: resolvePage,
     progress: { color: '#168463', showSpinner: false },
     setup({ el, App, props }) {
+        if (props.initialPage.props.template === 'shadcn-admin') {
+            document.documentElement.dataset.lqaTemplate = 'shadcn-admin'
+        }
         createRoot(el).render(
             <ThemeProvider>
                 <App {...props} />

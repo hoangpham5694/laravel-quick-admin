@@ -17,6 +17,7 @@ final readonly class FieldDefinition
         public ?array $default,
         public array $validation,
         public ?array $relation,
+        public ?string $label = null,
     ) {
     }
 }

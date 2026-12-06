@@ -22,6 +22,17 @@ final class GenerationWriter
     /** @param array<string,string> $output */
     public function run(GenerationPreview $preview, array $output, bool $dryRun): void
     {
+        $this->write($output, $dryRun, $preview);
+    }
+
+    /** @param array<string,string> $output */
+    public function writeFiles(array $output, bool $dryRun): void
+    {
+        $this->write($output, $dryRun, null);
+    }
+
+    private function write(array $output, bool $dryRun, ?GenerationPreview $preview): void
+    {
         $base = realpath($this->app->basePath());
         if ($base === false) {
             throw new RuntimeException('Cannot resolve host directory.');
@@ -29,8 +40,10 @@ final class GenerationWriter
 
         if ($dryRun) {
             $this->pending($base, $output);
-            $this->checkRoutes($base, $preview);
-            $this->checkMenu($preview);
+            if ($preview !== null) {
+                $this->checkRoutes($base, $preview);
+                $this->checkMenu($preview);
+            }
 
             return;
         }
@@ -47,8 +60,10 @@ final class GenerationWriter
             }
 
             $pending = $this->pending($base, $output);
-            $this->checkRoutes($base, $preview);
-            $this->checkMenu($preview);
+            if ($preview !== null) {
+                $this->checkRoutes($base, $preview);
+                $this->checkMenu($preview);
+            }
             $this->publish($base, $pending, $preview);
         } finally {
             fclose($lock);
@@ -81,7 +96,19 @@ final class GenerationWriter
                 ['destroy', 'DELETE', '/lqa-preview-record']);
         }
 
-        foreach ($routes as [$action, $method, $suffix]) {
+        if ($preview->bulkDelete) {
+            $routes[] = ['bulk-delete', 'POST', '/bulk-delete', 'bulkDestroy', '/bulk-delete'];
+        }
+        foreach ($preview->overrides as $field) {
+            if ($field->relation->async ?? false) {
+                $routes[] = ['relations.search', 'GET', '/relations/lqa-preview-field', 'searchRelation', '/relations/{field}'];
+                $routes[] = ['relations.edit', 'GET', '/lqa-preview-record/relations/lqa-preview-field', 'searchRelation', '/{record}/relations/{field}'];
+                break;
+            }
+        }
+
+        foreach ($routes as $definition) {
+            [$action, $method, $suffix] = $definition;
             $request = Request::create(rtrim((string) config('app.url'), '/').$preview->uri.$suffix, $method);
             foreach ($this->router->getRoutes()->getRoutes() as $route) {
                 if ($route->isFallback || ($route->getName() !== $prefix.$action && !$route->matches($request))) {
@@ -90,12 +117,12 @@ final class GenerationWriter
 
                 $expectedController = $this->app->getNamespace().'Http\\Controllers\\Lqa\\'
                     .basename($preview->files[$preview->source?->createModel ? 1 : 0], '.php');
-                $expectedUri = ltrim($preview->uri, '/').match ($action) {
+                $expectedUri = ltrim($preview->uri, '/').($definition[4] ?? match ($action) {
                     'index', 'store' => '', 'create' => '/create', 'edit' => '/{record}/edit',
                     'show', 'update', 'destroy' => '/{record}',
-                };
+                });
                 if (is_file($base.'/'.$file) && $route->getName() === $prefix.$action
-                    && $route->uri() === $expectedUri && $route->getActionName() === $expectedController.'@'.$action) {
+                    && $route->uri() === $expectedUri && $route->getActionName() === $expectedController.'@'.($definition[3] ?? $action)) {
                     continue;
                 }
 
@@ -111,7 +138,7 @@ final class GenerationWriter
         }
     }
 
-    private function publish(string $base, array $pending, GenerationPreview $preview): void
+    private function publish(string $base, array $pending, ?GenerationPreview $preview): void
     {
         $staged = $published = $directories = [];
         try {
@@ -138,12 +165,12 @@ final class GenerationWriter
                     $published[$target] = $temporary;
                 }
 
-                if ($preview->withMenu) {
+                if ($preview?->withMenu) {
                     $this->publishMenu($preview);
                 }
             };
 
-            if ($preview->withMenu) {
+            if ($preview?->withMenu) {
                 (new AdminMenuItem())->getConnection()->transaction($commit);
             } else {
                 $commit();

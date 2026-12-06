@@ -8,8 +8,7 @@ use HoangPhamDev\LaravelQuickAdmin\Http\Controllers\AdminSessionController;
 use HoangPhamDev\LaravelQuickAdmin\Http\Controllers\ManageAdminsController;
 use HoangPhamDev\LaravelQuickAdmin\Http\Middleware\AuthenticateAdmin;
 use HoangPhamDev\LaravelQuickAdmin\Http\Middleware\IsolateAdminInertiaRequests;
-use HoangPhamDev\LaravelQuickAdmin\Services\AdminMenu;
-use HoangPhamDev\LaravelQuickAdmin\Support\AdminAccount;
+use HoangPhamDev\LaravelQuickAdmin\Http\Middleware\RequireSuperUser;
 use Illuminate\Support\Facades\Route;
 use Inertia\Middleware as InertiaMiddleware;
 
@@ -36,7 +35,7 @@ Route::prefix(config('lqa.prefix'))
                     Route::post('/{notification}/open', 'open')->whereUuid('notification')->name('open');
                 });
         });
-        Route::middleware(AuthenticateAdmin::class.':'.AdminAccount::MANAGE)
+        Route::middleware(RequireSuperUser::class)
             ->prefix('admins')->name('admins.')->controller(ManageAdminsController::class)
             ->group(function (): void {
                 Route::get('/', 'index')->name('index');
@@ -46,7 +45,7 @@ Route::prefix(config('lqa.prefix'))
                 Route::patch('/{admin}', 'update')->whereNumber('admin')->name('update');
                 Route::delete('/{admin}', 'destroy')->whereNumber('admin')->name('destroy');
             });
-        Route::middleware(AuthenticateAdmin::class.':'.AdminMenu::MANAGE)
+        Route::middleware(RequireSuperUser::class)
             ->prefix('menu')->name('menu.')->controller(AdminMenuController::class)
             ->group(function (): void {
                 Route::get('/', 'index')->name('index');

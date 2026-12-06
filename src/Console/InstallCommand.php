@@ -32,6 +32,16 @@ class InstallCommand extends Command
             return self::FAILURE;
         }
 
+        if ($this->getName() !== 'lqa:install') {
+            try {
+                return $this->manageScaffold($files, $base);
+            } catch (RuntimeException | JsonException $exception) {
+                $this->error($exception->getMessage());
+
+                return self::FAILURE;
+            }
+        }
+
         $runDependencies = $this->option('install-dependencies') && !$this->option('skip-npm');
 
         try {
@@ -59,6 +69,109 @@ class InstallCommand extends Command
         $this->line('Run php artisan migrate and php artisan lqa:seed-admin when the host database is configured.');
 
         return self::SUCCESS;
+    }
+
+    private function manageScaffold(Filesystem $files, string $base): int
+    {
+        $manifestPath = $base.'/.lqa/scaffold.json';
+        $this->assertSafeTarget($manifestPath, $base);
+        $original = is_file($manifestPath) ? $files->get($manifestPath) : null;
+        $manifest = $original === null ? ['schema_version' => 1, 'files' => []] : json_decode($original, true, flags: JSON_THROW_ON_ERROR);
+        if (($manifest['schema_version'] ?? null) !== 1 || !is_array($manifest['files'] ?? null)) {
+            throw new RuntimeException('Invalid LQA scaffold manifest.');
+        }
+
+        $select = $this->getName() === 'lqa:publish-components';
+        $requested = $select ? $this->option('only') : [];
+        $sources = $this->scaffold($files);
+        if ($select) {
+            $available = [];
+            $componentRoot = realpath(__DIR__.'/../../resources/js/components');
+            foreach ($sources as $target => $source) {
+                $sourcePath = realpath($source);
+                if ($componentRoot !== false && $sourcePath !== false && str_starts_with($sourcePath, $componentRoot.'/')) {
+                    $available[substr($sourcePath, strlen($componentRoot) + 1)] = $target;
+                }
+            }
+            if ($requested === [] || array_diff($requested, array_keys($available)) !== []) {
+                throw new RuntimeException('Provide --only with an existing component path such as theme.tsx.');
+            }
+            $sources = array_intersect_key($sources, array_flip(array_intersect_key($available, array_flip($requested))));
+        }
+
+        $writes = $backups = [];
+        $version = InstalledVersions::getPrettyVersion('hoangphamdev/laravel-quick-admin') ?? 'dev';
+        $backupRoot = null;
+        foreach ($sources as $target => $source) {
+            $this->assertSafeTarget($target, $base);
+            $relative = substr($target, strlen($base) + 1);
+            $current = is_file($target) ? $files->get($target) : null;
+            $incoming = $files->get($source);
+            $digest = hash('sha256', $incoming);
+            if ($current !== null && $current !== $incoming) {
+                $matchesOriginal = ($manifest['files'][$relative]['sha256'] ?? null) === hash('sha256', $current);
+                if (!$matchesOriginal || $select) {
+                    $this->line('Keep host file '.$relative);
+                    if (!$select && $this->option('diff')) {
+                        $this->showScaffoldDiff($target, $source);
+                    }
+                    continue;
+                }
+
+                $this->line('Update original '.$relative);
+                $backupRoot ??= storage_path('app/lqa-scaffold-backups/'.bin2hex(random_bytes(8)));
+                $backups[$backupRoot.'/'.$relative] = ['original' => null, 'contents' => $current];
+                if ($this->option('diff')) {
+                    $this->showScaffoldDiff($target, $source);
+                }
+            } else {
+                $this->line(($current === null ? 'Create ' : 'Current ').$relative);
+            }
+
+            if ($current !== $incoming) {
+                $writes[$target] = ['original' => $current, 'contents' => $incoming];
+            }
+            if (($manifest['files'][$relative]['sha256'] ?? null) !== $digest) {
+                $manifest['files'][$relative] = ['scaffold_version' => $version, 'sha256' => $digest];
+            }
+        }
+        if (!$select) {
+            foreach (array_diff_key($manifest['files'], array_flip(array_map(
+                static fn (string $path): string => substr($path, strlen($base) + 1), array_keys($sources)
+            ))) as $relative => $previous) {
+                $this->line('Keep retired scaffold '.$relative);
+            }
+            $this->line('Host-owned CRUD under routes/lqa and generated pages is outside the scaffold.');
+        }
+        if ($backupRoot !== null && $original !== null) {
+            $backups[$backupRoot.'/.lqa/scaffold.json'] = ['original' => null, 'contents' => $original];
+        }
+        ksort($manifest['files']);
+        $manifest['files'] = (object) $manifest['files'];
+        $manifestJson = $this->json($manifest);
+        if ($manifestJson !== $original) {
+            $writes[$manifestPath] = ['original' => $original, 'contents' => $manifestJson];
+        }
+
+        if (!$this->option('dry-run') && $writes !== []) {
+            $this->apply($files, $base, $backups + $writes, null);
+            if ($backupRoot !== null) {
+                $this->info('Backup saved at '.$backupRoot);
+            }
+        }
+
+        return self::SUCCESS;
+    }
+
+    private function showScaffoldDiff(string $target, string $source): void
+    {
+        $diff = new Process(['git', 'diff', '--no-index', '--no-color', '--', $target, $source]);
+        $diff->run();
+        if (!in_array($diff->getExitCode(), [0, 1], true)) {
+            throw new RuntimeException('Unable to show scaffold diff: '.trim($diff->getErrorOutput()));
+        }
+
+        $this->output->write($diff->getOutput(), options: OutputInterface::OUTPUT_RAW);
     }
 
     /** @return array<string, array{original: ?string, contents: string}> */

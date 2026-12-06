@@ -51,6 +51,8 @@ final class GeneratorContract
         ?string $title,
         bool $withPolicy,
         bool $withMenu,
+        ?string $schemaPath = null,
+        bool $bulkDelete = false,
     ): GenerationPreview {
         if (($model === null) === ($table === null)) {
             throw new InvalidArgumentException('Provide exactly one of --model or --table.');
@@ -76,6 +78,7 @@ final class GeneratorContract
             ? Str::kebab(Str::studly($source->table))
             : Str::kebab(Str::pluralStudly(Str::studly($name)))));
         $label = $this->label($title ?? Str::headline($slug));
+        $overrides = $schemaPath === null ? [] : SchemaOverrides::read($schemaPath);
         $schema = $this->inspector->inspect($source, $instance);
 
         $pages = $this->frontend->scripts().'/pages/'.$slug;
@@ -102,7 +105,7 @@ final class GeneratorContract
             $files[] = $app.'/Policies/'.$name.'Policy.php';
         }
 
-        return $this->preview($slug, $label, $files, $withMenu, $source, $schema);
+        return $this->preview($slug, $label, $files, $withMenu, $source, $schema, $overrides, $bulkDelete);
     }
 
     private function modelSource(string $name, ?string $connection): array
@@ -162,11 +165,13 @@ final class GeneratorContract
         bool $withMenu,
         ?CrudSource $source = null,
         ?SchemaMetadata $schema = null,
+        array $overrides = [],
+        bool $bulkDelete = false,
     ): GenerationPreview {
         $prefix = trim((string) $this->config->get('lqa.prefix'), '/');
         $uri = '/'.ltrim($prefix.'/'.$slug, '/');
 
-        return new GenerationPreview($title, $uri, 'lqa.'.$slug.'.index', $files, $withMenu, $source, $schema);
+        return new GenerationPreview($title, $uri, 'lqa.'.$slug.'.index', $files, $withMenu, $source, $schema, $overrides, $bulkDelete);
     }
 
     private function instantiate(string $class): Model

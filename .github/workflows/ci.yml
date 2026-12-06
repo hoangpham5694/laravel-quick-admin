@@ -1,0 +1,98 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Laravel ${{ matrix.laravel }} / PHP ${{ matrix.php }} / ${{ matrix.dependencies }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { laravel: '12', php: '8.2', testbench: '10', dependencies: latest }
+          - { laravel: '12', php: '8.2', testbench: '10', dependencies: minimum }
+          - { laravel: '13', php: '8.3', testbench: '11', dependencies: latest }
+          - { laravel: '13', php: '8.3', testbench: '11', dependencies: minimum }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: dom, mbstring, pdo_sqlite
+          tools: composer:v2
+          coverage: none
+      - run: composer validate --strict
+      - name: Resolve package dependencies
+        env:
+          LARAVEL_MAJOR: ${{ matrix.laravel }}
+          TESTBENCH_MAJOR: ${{ matrix.testbench }}
+          DEPENDENCY_SET: ${{ matrix.dependencies }}
+        run: |
+          flags=()
+          if [[ "$DEPENDENCY_SET" == minimum ]]; then
+            flags+=(--prefer-lowest --prefer-stable)
+          fi
+          composer update --no-interaction --prefer-dist "${flags[@]}" \
+            --with "laravel/framework:^$LARAVEL_MAJOR.0" \
+            --with "orchestra/testbench:^$TESTBENCH_MAJOR.0"
+          composer show laravel/framework
+          composer show orchestra/testbench
+      - run: composer audit --locked
+      - run: find config database routes src tests -name '*.php' -print0 | xargs -0 -n1 php -l
+      - run: vendor/bin/phpunit --do-not-cache-result --no-progress
+
+  host:
+    name: Host Laravel ${{ matrix.laravel }} / ${{ matrix.database }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { laravel: '12', php: '8.2', database: sqlite }
+          - { laravel: '12', php: '8.2', database: mysql }
+          - { laravel: '13', php: '8.3', database: sqlite }
+          - { laravel: '13', php: '8.3', database: mysql }
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root-password
+          MYSQL_DATABASE: lqa_ci
+          MYSQL_USER: lqa_ci
+          MYSQL_PASSWORD: ci-fixture-password
+        ports: ['3306/tcp']
+        options: >-
+          --health-cmd="mysqladmin ping --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: dom, mbstring, pdo_sqlite, pdo_mysql
+          tools: composer:v2
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: tests/Fixtures/Hosts/ci/package-lock.json
+      - name: Allow the fixture domain on port 80
+        run: |
+          echo '127.0.0.1 laravel-quick-admin.test' | sudo tee -a /etc/hosts
+          sudo sysctl -w net.ipv4.ip_unprivileged_port_start=80
+      - name: Build and test the host
+        env:
+          LARAVEL_MAJOR: ${{ matrix.laravel }}
+          DB_CONNECTION: ${{ matrix.database }}
+          DB_HOST: 127.0.0.1
+          DB_PORT: ${{ job.services.mysql.ports['3306'] }}
+          DB_USERNAME: lqa_ci
+          DB_PASSWORD: ci-fixture-password
+        run: bash tests/Fixtures/Hosts/ci/run.sh

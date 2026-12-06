@@ -96,7 +96,7 @@ await page.selectOption(active, 'false')
 await check(page.evaluate(() => [...document.querySelectorAll('main select')]
     .some((select) => select.labels[0]?.textContent.trim() === 'Category Id'
         && [...select.options].some((option) => option.value === '1')
-        && ![...select.options].some((option) => option.value === '2'))), 'Foreign key options were not scoped.')
+        && [...select.options].some((option) => option.value === '2'))), 'Super user did not receive both foreign key options.')
 await page.selectOption(category, '1')
 await page.click(button('Save record'), { label: 'Submit duplicate Product slug' })
 await page.waitForFunction(() => [...document.querySelectorAll('main input')].some((input) =>
@@ -136,5 +136,5 @@ else throw new Error('Delete confirmation did not open.')
 await page.waitForSelector(role('heading', 'Products'))
 await page.waitForFunction(() => !document.querySelector('main table')?.textContent.includes('Browser Product Updated'))
 await logout()
-console.log('Writer: duplicate slug validation, scoped FK, create, view, update, confirm delete and logout passed.')
+console.log('Writer: duplicate slug validation, FK selection, create, view, update, confirm delete and logout passed.')
 console.log((await page.snapshot()).split('\n').slice(0, 15).join('\n'))

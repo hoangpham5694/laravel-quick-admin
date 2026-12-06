@@ -32,5 +32,24 @@
     },
     "scripts": {
         "test": "phpunit"
+    },
+    "archive": {
+        "exclude": [
+            ".*",
+            ".env*",
+            "/auth.json",
+            "/manual-test",
+            "/vendor",
+            "/node_modules",
+            "/public/build",
+            "/storage",
+            "/tests",
+            "/docs",
+            "/AGENTS.md",
+            "/composer.lock",
+            "/phpunit.xml.dist",
+            "/tsconfig.json",
+            "*.log"
+        ]
     }
 }

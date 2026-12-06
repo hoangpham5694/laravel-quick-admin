@@ -2,7 +2,6 @@
 
 namespace HoangPhamDev\LaravelQuickAdmin\Tests\Feature;
 
-use HoangPhamDev\LaravelQuickAdmin\Http\Middleware\AuthenticateAdmin;
 use HoangPhamDev\LaravelQuickAdmin\LaravelQuickAdminServiceProvider;
 use HoangPhamDev\LaravelQuickAdmin\Models\Admin;
 use HoangPhamDev\LaravelQuickAdmin\Models\AdminMenuItem;
@@ -48,7 +47,7 @@ class FoundationTest extends TestCase
     public function test_protected_gate_uses_the_admin_guard_even_when_the_web_guard_has_a_user(): void
     {
         Route::prefix(config('lqa.prefix'))
-            ->middleware(['web', AuthenticateAdmin::class.':lqa.super-user'])
+            ->middleware(['web', 'lqa.super-user'])
             ->get('/restricted-fixture', static fn () => response()->noContent());
 
         $this->get('/backoffice/restricted-fixture')->assertRedirect('/backoffice/login');
@@ -141,6 +140,67 @@ class FoundationTest extends TestCase
         self::assertSame($hostUser, Auth::guard('web')->user());
         self::assertNotSame($beforeLogoutId, session()->getId());
         self::assertNotSame($beforeLogoutToken, session()->token());
+    }
+
+    public function test_remember_me_uses_the_admin_guard_and_invalidates_the_cookie_on_logout_and_password_change(): void
+    {
+        $this->artisan('migrate')->assertExitCode(0);
+        $this->freezeTime();
+        config(['lqa.remember_me.duration_minutes' => 45, 'session.secure' => true]);
+        $credentials = ['email' => 'remember@example.test', 'password' => 'fixture-password-123'];
+        $admin = Admin::query()->create([...$credentials, 'first_name' => 'Remember', 'last_name' => 'Fixture']);
+        $guard = Auth::guard('backoffice');
+        $cookieName = $guard->getRecallerName();
+        $restart = function (): void {
+            $this->flushSession();
+            Auth::forgetGuards();
+        };
+
+        $this->postJson('/backoffice/login', [...$credentials, 'remember' => 'invalid'])
+            ->assertUnprocessable()->assertJsonValidationErrors('remember')->assertCookieMissing($cookieName);
+        $this->post('/backoffice/login', [...$credentials, 'remember' => false])
+            ->assertRedirect('/backoffice')->assertCookieMissing($cookieName);
+        self::assertEmpty($admin->refresh()->getRememberToken());
+        $restart();
+        $this->get('/backoffice')->assertRedirect('/backoffice/login');
+
+        $response = $this->postJson('/backoffice/login', [...$credentials, 'remember' => true])
+            ->assertRedirect('/backoffice');
+        $cookie = $response->getCookie($cookieName, decrypt: false);
+        self::assertNotNull($cookie);
+        self::assertTrue($cookie->isHttpOnly());
+        self::assertTrue($cookie->isSecure());
+        self::assertSame(now()->addMinutes(45)->timestamp, $cookie->getExpiresTime());
+        $response->assertCookieMissing(Auth::guard('web')->getRecallerName());
+        $token = $admin->refresh()->getRememberToken();
+        self::assertNotEmpty($token);
+
+        $restart();
+        $this->withCredentials()->withUnencryptedCookie($cookieName, $cookie->getValue())
+            ->getJson('/backoffice/menu')->assertForbidden();
+        $this->assertAuthenticatedAs($admin, 'backoffice');
+        self::assertTrue(Auth::guard('backoffice')->viaRemember());
+        $this->assertGuest('web');
+
+        $this->withCredentials()->postJson('/backoffice/logout')
+            ->assertRedirect('/backoffice/login')->assertCookieExpired($cookieName);
+        self::assertNotSame($token, $admin->refresh()->getRememberToken());
+        $restart();
+        $this->get('/backoffice')->assertRedirect('/backoffice/login');
+
+        $remembered = $this->post('/backoffice/login', [...$credentials, 'remember' => true])->assertRedirect('/backoffice');
+        $cookieBeforePasswordChange = $remembered->getCookie($cookieName, decrypt: false);
+        self::assertNotNull($cookieBeforePasswordChange);
+        $this->put('/backoffice/profile/password', [
+            'current_password' => $credentials['password'],
+            'password' => 'replacement-password-123',
+            'password_confirmation' => 'replacement-password-123',
+        ])->assertRedirect('/backoffice/profile');
+
+        $restart();
+        $this->withUnencryptedCookie($cookieName, $cookieBeforePasswordChange->getValue())
+            ->get('/backoffice')->assertRedirect('/backoffice/login');
+        $this->assertGuest('backoffice');
     }
 
     public function test_login_throttles_failed_credentials_and_allows_login_after_the_window(): void

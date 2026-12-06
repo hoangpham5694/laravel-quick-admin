@@ -15,7 +15,7 @@ final class {{class}} extends GeneratedCrud
     public const KEY = {{key}};
     public const KEY_BITS = {{keyBits}};
     public const KEY_UNSIGNED = {{keyUnsigned}};
-    public const FIELDS = {{fields}};
+    public const FIELDS = {{fields}};{{bulkDelete}}
 
     public function store({{storeClass}} $request): RedirectResponse
     {

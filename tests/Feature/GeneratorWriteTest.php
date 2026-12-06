@@ -6,7 +6,9 @@ use HoangPhamDev\LaravelQuickAdmin\Generation\GeneratorContract;
 use HoangPhamDev\LaravelQuickAdmin\Generation\StubRenderer;
 use HoangPhamDev\LaravelQuickAdmin\LaravelQuickAdminServiceProvider;
 use HoangPhamDev\LaravelQuickAdmin\Models\AdminMenuItem;
+use Illuminate\Auth\GenericUser;
 use Illuminate\Filesystem\Filesystem;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Orchestra\Testbench\TestCase;
 
@@ -55,6 +57,17 @@ final class GeneratorWriteTest extends TestCase
         foreach ($output as $file => $contents) {
             self::assertSame($contents, file_get_contents($this->host.'/'.$file));
         }
+    }
+
+    public function test_custom_stub_uses_host_override_and_falls_back_to_package(): void
+    {
+        config(['lqa.generator.stubs' => 'stubs/lqa']);
+        mkdir($this->host.'/stubs/lqa', 0700, true);
+        file_put_contents($this->host.'/stubs/lqa/page.tsx.stub', 'export default {{title}};');
+        $preview = app(GeneratorContract::class)->ui('Report', null, 'Example', false);
+        $output = app(StubRenderer::class)->render($preview);
+        self::assertContains('export default "Example";', $output);
+        self::assertCount(count($preview->files), $output);
     }
 
     public function test_last_file_collision_prevents_any_write(): void
@@ -148,6 +161,7 @@ final class GeneratorWriteTest extends TestCase
         $schema->create('crud_products', static function (\Illuminate\Database\Schema\Blueprint $table): void {
             $table->bigIncrements('product_key');
             $table->string('title')->unique();
+            $table->string('attachment')->nullable();
             $table->integer('tenant_id')->default(1);
             $table->string('secret_token')->default('private');
             $table->foreignId('category_id')->constrained('crud_categories');
@@ -165,7 +179,18 @@ final class GeneratorWriteTest extends TestCase
             ['product_key' => 73, 'title' => 'OwnX1', 'tenant_id' => 1, 'category_id' => 1],
             ['product_key' => 74, 'title' => 'Policy denied', 'tenant_id' => 1, 'category_id' => 1],
         ]);
-        $this->artisan('lqa:generate-crud', ['--table' => 'crud_products', '--model-class' => 'BackendProduct', '--with-menu' => true])->assertExitCode(0);
+        $override = $this->host.'/schema.json';
+        $arguments = ['--table' => 'crud_products', '--model-class' => 'BackendProduct', '--with-menu' => true,
+            '--schema' => $override, '--with-bulk-delete' => true];
+        file_put_contents($override, '{"version":1,"fields":[{"name":"title","input":null}]}');
+        $this->artisan('lqa:generate-crud', $arguments)->assertExitCode(2);
+        self::assertDirectoryDoesNotExist($this->host.'/routes/lqa');
+        file_put_contents($override, '{"version":1,"fields":[
+            {"name":"title","label":"Product title","validation":{"length":100}},
+            {"name":"category_id","relation":{"async":true}},
+            {"name":"attachment","upload":{"kind":"file","maxKiB":128}}
+        ]}');
+        $this->artisan('lqa:generate-crud', $arguments)->assertExitCode(0);
         foreach (['app/Models/BackendProduct.php', 'app/Http/Requests/Lqa/StoreBackendProductRequest.php',
             'app/Http/Requests/Lqa/UpdateBackendProductRequest.php', 'app/Http/Controllers/Lqa/BackendProductController.php',
             'routes/lqa/crud-products.php'] as $file) {
@@ -173,17 +198,68 @@ final class GeneratorWriteTest extends TestCase
         }
         \Illuminate\Support\Facades\Route::getRoutes()->refreshNameLookups();
 
+        $providerPath = $this->host.'/app/Search/BackendProductSearchProvider.php';
+        $this->artisan('lqa:generate-search-provider', ['controller' => 'MissingController'])->assertExitCode(2);
+        $args = ['controller' => 'BackendProductController'];
+        $this->artisan('lqa:generate-search-provider', [...$args, '--dry-run' => true])->assertExitCode(0);
+        self::assertFileDoesNotExist($providerPath);
+        $this->artisan('lqa:generate-search-provider', $args)->assertExitCode(0);
+        $source = file_get_contents($providerPath);
+        $this->artisan('lqa:generate-search-provider', $args)->assertExitCode(0);
+        self::assertSame($source, file_get_contents($providerPath));
+        file_put_contents($providerPath, "<?php // host customization\n");
+        $this->artisan('lqa:generate-search-provider', $args)->assertExitCode(1);
+        self::assertSame("<?php // host customization\n", file_get_contents($providerPath));
+        file_put_contents($providerPath, $source);
+        require $providerPath;
+        config(['lqa.search.providers' => [\App\Search\BackendProductSearchProvider::class]]);
+        \App\Search\BackendProductSearchProvider::registerGates();
+
         $url = '/admin/crud-products';
         $ability = 'lqa.crud-products.';
         $this->getJson($url)->assertUnauthorized();
+        Auth::guard('web')->setUser(new GenericUser(['id' => 1, 'is_super_user' => true]));
+        $this->getJson($url)->assertUnauthorized();
+        $this->postJson($url, ['title' => 'Host user', 'category_id' => 2])->assertUnauthorized();
+        self::assertSame(4, DB::table('crud_products')->count());
         $admin = new \HoangPhamDev\LaravelQuickAdmin\Models\Admin();
         $admin->forceFill(['id' => 1, 'first_name' => 'Fixture']);
         $this->actingAs($admin, config('lqa.guard'));
-        $this->getJson($url)->assertForbidden();
-        foreach (['viewAny', 'create'] as $gate) {
-            \Illuminate\Support\Facades\Gate::define($ability.$gate, static fn ($user, $model): bool => true);
+        $inertia = ['X-Inertia' => 'true'];
+        $this->get($url, $inertia)->assertOk()->assertJsonCount(4, 'props.records')
+            ->assertJsonPath('props.menu.0.href', url($url))
+            ->assertJsonPath('props.actions.create', $url.'/create');
+        $this->getJson('/admin/search?q=Own_1')->assertOk()->assertJsonCount(1, 'results')
+            ->assertJsonPath('results.0.url', $url.'/71')
+            ->assertJsonPath('results.0.title', 'Own_1');
+        $this->app->instance('env', 'local');
+        $this->withSession(['_token' => 'fixture-csrf-token']);
+        try {
+            $payload = ['title' => 'Default access', 'category_id' => 2];
+            $this->postJson($url, $payload)->assertStatus(419);
+            $this->postJson($url, [...$payload, '_token' => 'incorrect'])->assertStatus(419);
+            self::assertSame(4, DB::table('crud_products')->count());
+
+            $token = ['_token' => session()->token()];
+            $this->post($url, [...$payload, ...$token])->assertRedirect($url);
+            $record = DB::table('crud_products')->where('title', 'Default access')->value('product_key');
+            $this->get($url.'/'.$record, $inertia)->assertOk()->assertJsonPath('props.record.title', 'Default access');
+            $this->patchJson($url.'/'.$record, ['title' => 'Missing token'])->assertStatus(419);
+            $this->deleteJson($url.'/'.$record, ['_token' => 'incorrect'])->assertStatus(419);
+            self::assertSame('Default access', DB::table('crud_products')->where('product_key', $record)->value('title'));
+            $this->patch($url.'/'.$record, [...$token, 'title' => 'Updated by regular admin'])->assertRedirect($url);
+            self::assertSame('Updated by regular admin', DB::table('crud_products')->where('product_key', $record)->value('title'));
+            $this->delete($url.'/'.$record, $token)->assertRedirect($url);
+            self::assertFalse(DB::table('crud_products')->where('product_key', $record)->exists());
+        } finally {
+            $this->app->instance('env', 'testing');
         }
+
+        \Illuminate\Support\Facades\Gate::define($ability.'viewAny', static fn (): bool => false);
         $this->getJson($url)->assertForbidden();
+        $this->get('/admin', $inertia)->assertOk()->assertJsonCount(0, 'props.menu');
+        $this->getJson('/admin/search?q=Own_1')->assertOk()->assertJsonCount(0, 'results');
+        \Illuminate\Support\Facades\Gate::define($ability.'viewAny', static fn ($user, $model): bool => true);
         foreach (['view', 'update', 'delete'] as $gate) {
             \Illuminate\Support\Facades\Gate::define($ability.$gate, static fn ($user, $record): bool =>
                 (int) $record->tenant_id === $user->id && (string) $record->getKey() !== '74'
@@ -203,7 +279,9 @@ final class GeneratorWriteTest extends TestCase
             }
         });
 
-        $inertia = ['X-Inertia' => 'true'];
+        $this->getJson('/admin/search?q=Other')->assertOk()->assertJsonCount(0, 'results');
+        $this->getJson('/admin/search?q=Policy')->assertOk()->assertJsonCount(0, 'results');
+
         $this->get($url.'?q=Own_1&sort=title&per_page=1', $inertia)->assertOk()
             ->assertJsonCount(1, 'props.records')
             ->assertJsonPath('props.records.0.product_key', '71')
@@ -217,6 +295,10 @@ final class GeneratorWriteTest extends TestCase
             ->assertJsonPath('props.records.0.product_key', '73');
         $this->get($url, $inertia)->assertOk()->assertJsonCount(2, 'props.records')
             ->assertJsonPath('props.menu.0.href', url($url));
+        config(['lqa.template' => 'shadcn-admin']);
+        $this->get($url, $inertia)->assertOk()->assertJsonCount(2, 'props.records')
+            ->assertJsonPath('props.template', 'shadcn-admin');
+
         $this->getJson($url.'?sort=secret_token')->assertUnprocessable()->assertJsonValidationErrors('sort');
         $this->getJson($url.'?filter[tenant_id]=2')->assertUnprocessable()->assertJsonValidationErrors('filter');
         $this->getJson($url.'?per_page=101')->assertUnprocessable();
@@ -225,10 +307,14 @@ final class GeneratorWriteTest extends TestCase
         $this->getJson($url.'/71x')->assertNotFound();
         $this->get($url.'/71/edit', $inertia)->assertOk()->assertJsonPath('props.record.product_key', '71');
         $this->get($url.'/create', $inertia)->assertOk()->assertJsonPath('component', 'crud-products/create')
-            ->assertJsonPath('props.relations.category_id', ['1'])
+            ->assertJsonPath('props.relationSearch.category_id', $url.'/relations/category_id')
             ->assertJsonPath('props.actions.save', $url);
         $this->get($url.'/71/edit', $inertia)->assertOk()->assertJsonPath('props.actions.save', $url.'/71')
-            ->assertJsonPath('props.relations.category_id', ['1']);
+            ->assertJsonPath('props.relationSearch.category_id', $url.'/71/relations/category_id');
+        $this->getJson($url.'/relations/category_id')->assertOk()->assertExactJson(['values' => ['1'], 'more' => false]);
+        $this->getJson($url.'/71/relations/category_id?q=2')->assertOk()->assertJsonPath('values', []);
+        $this->getJson($url.'/72/relations/category_id')->assertNotFound();
+        $this->getJson($url.'/relations/category_id?page=0')->assertUnprocessable();
 
         $this->postJson($url, ['title' => 'Invalid', 'category_id' => 2])->assertUnprocessable()->assertJsonValidationErrors('category_id');
         $this->postJson($url, ['category_id' => 1])->assertUnprocessable()->assertJsonValidationErrors('title');
@@ -246,11 +332,40 @@ final class GeneratorWriteTest extends TestCase
         $this->patchJson($url.'/71', ['title' => 'OwnX1'])->assertUnprocessable()->assertJsonValidationErrors('title');
         $this->patch($url.'/71', ['title' => 'Own_1', 'category_id' => 1, 'product_key' => 73])->assertRedirect($url);
         self::assertSame('Own_1', DB::table('crud_products')->where('product_key', 71)->value('title'));
+        $disk = \Illuminate\Support\Facades\Storage::fake('local');
+        $pdf = static fn () => \Illuminate\Http\UploadedFile::fake()->createWithContent('test.pdf', "%PDF-1.4\n");
+        $this->patchJson($url.'/71', ['attachment' => 'unsafe/path'])->assertUnprocessable()->assertJsonValidationErrors('attachment');
+        $this->patch($url.'/71', ['attachment' => $pdf()])->assertRedirect($url);
+        $oldPath = DB::table('crud_products')->where('product_key', 71)->value('attachment');
+        $disk->assertExists($oldPath);
+        \App\Models\BackendProduct::updating(static function ($product): void {
+            if ($product->title === 'Reject upload') {
+                throw \Illuminate\Validation\ValidationException::withMessages(['title' => 'Rejected']);
+            }
+        });
+        $this->patch($url.'/71', ['title' => 'Reject upload', 'attachment' => $pdf()])->assertSessionHasErrors('title');
+        self::assertSame($oldPath, DB::table('crud_products')->where('product_key', 71)->value('attachment'));
+        self::assertSame([$oldPath], $disk->allFiles());
+        $this->patch($url.'/71', ['attachment' => $pdf()])->assertRedirect($url);
+        $disk->assertMissing($oldPath);
+
+        $this->postJson($url.'/bulk-delete', ['records' => ['73', '74']])->assertForbidden();
+        self::assertTrue(DB::table('crud_products')->where('product_key', 73)->exists());
         $this->deleteJson($url.'/72')->assertNotFound();
         DB::table('crud_product_refs')->insert(['product_key' => 71]);
         $this->deleteJson($url.'/71')->assertUnprocessable()->assertJsonValidationErrors('record');
-        $this->delete($url.'/73')->assertRedirect($url);
+        $this->post($url.'/bulk-delete', ['records' => ['73']])->assertRedirect($url);
         self::assertFalse(DB::table('crud_products')->where('product_key', 73)->exists());
+
+        \Illuminate\Support\Facades\Gate::define($ability.'viewAny', static fn (): bool => false);
+        $super = new \HoangPhamDev\LaravelQuickAdmin\Models\Admin(['is_super_user' => true]);
+        $this->actingAs($super, config('lqa.guard'));
+        $this->getJson('/admin/search?q=Other')->assertOk()->assertJsonPath('results.0.url', $url.'/72');
+        $this->get($url.'/72', $inertia)->assertOk()->assertJsonPath('props.record.product_key', '72');
+        $this->getJson($url.'/74/relations/category_id')->assertOk()->assertJsonPath('values', ['1', '2']);
+        $this->patch($url.'/74', ['title' => 'Updated by super user', 'category_id' => 2])->assertRedirect($url);
+        self::assertSame('Updated by super user', DB::table('crud_products')->where('product_key', 74)->value('title'));
+        $this->actingAs($admin, config('lqa.guard'));
 
         $schema->create('crud_archived', static function (\Illuminate\Database\Schema\Blueprint $table): void {
             $table->id();

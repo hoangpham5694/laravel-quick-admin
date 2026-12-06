@@ -5,9 +5,13 @@ return [
     'guard' => 'lqa_admin',
     'middleware' => ['web'],
     'name' => 'Laravel Quick Admin',
+    'template' => env('LQA_TEMPLATE', 'default'),
     'per_page' => 25,
     'locale' => null,
     'timezone' => null,
+    'remember_me' => [
+        'duration_minutes' => (int) env('LQA_REMEMBER_ME_MINUTES', 10080),
+    ],
     'login_captcha' => [
         'enabled' => env('LQA_LOGIN_CAPTCHA_ENABLED', false),
         'provider' => env('LQA_LOGIN_CAPTCHA_PROVIDER'),
@@ -27,6 +31,13 @@ return [
         'providers' => [
             \HoangPhamDev\LaravelQuickAdmin\Search\AdminAccountSearchProvider::class,
         ],
+    ],
+    'crud' => [
+        'upload_disk' => 'local',
+    ],
+
+    'generator' => [
+        'stubs' => null,
     ],
     'paths' => [
         // Root for the admin JS, CSS, Blade and future generated React pages.

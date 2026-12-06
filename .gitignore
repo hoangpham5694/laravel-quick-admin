@@ -1,0 +1,9 @@
+/vendor/
+/node_modules/
+/.phpunit.result.cache
+/composer.lock
+/.idea/
+.DS_Store
+/manual-test/
+/docs
+AGENTS.md

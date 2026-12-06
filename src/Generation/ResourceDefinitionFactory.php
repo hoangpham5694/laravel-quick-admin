@@ -6,7 +6,7 @@ use InvalidArgumentException;
 
 final class ResourceDefinitionFactory
 {
-    public function make(SchemaMetadata $schema, string $uri, string $indexRoute, string $pagePath, string $title): ResourceDefinition
+    public function make(SchemaMetadata $schema, string $uri, string $indexRoute, string $pagePath, string $title, array $overrides = []): ResourceDefinition
     {
         if (count($schema->primaryKey) !== 1) {
             throw new InvalidArgumentException('CRUD requires a single database primary key.');
@@ -19,6 +19,12 @@ final class ResourceDefinitionFactory
         $fields = [];
         foreach ($schema->columns as $column) {
             $fields[$column->name] = $this->field($schema, $column, $key);
+        }
+        foreach ($overrides as $name => $override) {
+            if (!isset($fields[$name])) {
+                throw new InvalidArgumentException('Unknown schema field ['.$name.'].');
+            }
+            $fields[$name] = SchemaOverrides::apply($fields[$name], $override);
         }
         if (!$fields[$key]->visible || !in_array($fields[$key]->transport, ['string', 'integer', 'integer-string'], true)) {
             throw new InvalidArgumentException('The primary key must have a supported, visible scalar type.');

@@ -135,11 +135,14 @@ class AdminAccountTest extends TestCase
             ->assertJsonPath('props.account.id', $managed->id)
             ->assertJsonMissingPath('props.account.password');
 
+        $managed->setRememberToken('previous-remember-token');
+        $managed->save();
         $newPassword = ['password' => 'updated-password', 'password_confirmation' => 'updated-password'];
         $target = '/office/admins/'.$managed->id;
         $this->patch($target, [...$data, ...$newPassword, 'is_super_user' => true])->assertRedirect($target.'/edit');
         self::assertTrue($managed->refresh()->is_super_user);
         self::assertTrue(Hash::check($newPassword['password'], $managed->password));
+        self::assertNotSame('previous-remember-token', $managed->getRememberToken());
         $this->delete($target)->assertRedirect('/office/admins');
         self::assertTrue($managed->refresh()->trashed());
         $this->get($target.'/edit', self::INERTIA)->assertNotFound();

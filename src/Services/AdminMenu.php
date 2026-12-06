@@ -5,6 +5,7 @@ namespace HoangPhamDev\LaravelQuickAdmin\Services;
 use Closure;
 use HoangPhamDev\LaravelQuickAdmin\Crud\GeneratedCrud;
 use HoangPhamDev\LaravelQuickAdmin\Enums\AdminMenuLinkType;
+use HoangPhamDev\LaravelQuickAdmin\Http\Middleware\RequireSuperUser;
 use HoangPhamDev\LaravelQuickAdmin\Models\Admin;
 use HoangPhamDev\LaravelQuickAdmin\Models\AdminMenuItem;
 use Illuminate\Database\Eloquent\Collection;
@@ -29,16 +30,23 @@ final class AdminMenu
         $gate = Gate::forUser($admin);
         $abilities = [];
 
-        $walk = static function (?int $parent) use (&$walk, $items, $gate, $request, &$abilities): array {
+        $walk = static function (?int $parent) use (&$walk, $items, $admin, $gate, $request, &$abilities): array {
             $nodes = [];
             foreach ($items->get($parent ?? '', []) as $item) {
+                $route = $item->link_type === AdminMenuLinkType::Route && is_string($item->target)
+                    ? Route::getRoutes()->getByName($item->target) : null;
+                if (!$admin->is_super_user && $route !== null
+                    && in_array(RequireSuperUser::class, Route::gatherRouteMiddleware($route), true)) {
+                    continue;
+                }
                 if ($item->permission !== null && $item->permission !== '') {
-                    $subject = self::menuSubject($item);
-                    if ($subject !== null && !app()->bound('lqa.crud.scope.'.substr($item->permission, 0, -strlen('.viewAny')))) {
-                        continue;
-                    }
-                    $abilityKey = $item->permission.'|'.$subject;
-                    if (!($abilities[$abilityKey] ??= $gate->allows($item->permission, $subject === null ? [] : [$subject]))) {
+                    $controller = $route?->getControllerClass();
+                    $generated = $controller !== null && is_subclass_of($controller, GeneratedCrud::class)
+                        && $item->permission === $controller::ROUTE.'.viewAny';
+                    $abilityKey = $item->permission.'|'.($generated ? $controller : '');
+                    if (!($abilities[$abilityKey] ??= $generated
+                        ? $controller::canAccess($admin, 'viewAny', $controller::MODEL)
+                        : $gate->allows($item->permission))) {
                         continue;
                     }
                 }
@@ -67,18 +75,6 @@ final class AdminMenu
         };
 
         return $walk(null);
-    }
-
-    private static function menuSubject(AdminMenuItem $item): ?string
-    {
-        if ($item->link_type !== AdminMenuLinkType::Route || !is_string($item->target)) {
-            return null;
-        }
-
-        $class = Route::getRoutes()->getByName($item->target)?->getControllerClass();
-
-        return $class !== null && is_subclass_of($class, GeneratedCrud::class)
-            && $item->permission === $class::ROUTE.'.viewAny' ? $class::MODEL : null;
     }
 
     public function editorItems(): array
@@ -172,7 +168,7 @@ final class AdminMenu
         ];
     }
 
-    public function import(string $json): void
+    public function import(string $json, bool $replaceExisting = true): void
     {
         try {
             $shape = json_decode($json, false, 32, JSON_THROW_ON_ERROR);
@@ -223,7 +219,11 @@ final class AdminMenu
             }
         }
 
-        $this->mutate(static function (Collection $items) use ($data, $parents): void {
+        $this->mutate(static function (Collection $items) use ($data, $parents, $replaceExisting): void {
+            if (!$replaceExisting && $items->isNotEmpty()) {
+                throw ValidationException::withMessages(['document' => __('The menu contains items. Use --force to replace the current menu.')]);
+            }
+
             AdminMenuItem::query()->whereKey($items->modelKeys())->delete();
             $created = [];
             foreach ($data as $key => $row) {

@@ -15,6 +15,7 @@ export default function Login() {
         email: '',
         password: '',
         captcha_token: '',
+        remember: false,
     })
 
     const email = useRef<HTMLInputElement>(null)
@@ -81,10 +82,10 @@ export default function Login() {
     }
 
     return (
-        <main className="grid min-h-dvh place-items-center bg-background px-4 text-foreground">
+        <main className="lqa-auth grid min-h-dvh place-items-center bg-background px-4 text-foreground">
             <Head title="Sign in" />
             <div className="absolute top-4 right-4"><ThemeSelect /></div>
-            <form onSubmit={submit} aria-busy={busy} className="grid w-full max-w-sm gap-4 rounded-xl border border-border bg-card p-6 shadow-sm">
+            <form onSubmit={submit} aria-busy={busy} className="lqa-auth-card grid w-full max-w-sm gap-4 rounded-xl border border-border bg-card p-6 shadow-sm">
                 <header>
                     <p className="text-sm text-muted-foreground">{branding.name}</p>
                     <h1 className="text-2xl font-semibold">Sign in</h1>
@@ -104,6 +105,14 @@ export default function Login() {
                         aria-invalid={Boolean(errors.password)} aria-describedby={errors.password ? 'password-error' : undefined}
                         className="rounded-md border border-border px-3 py-2" />
                     {errors.password && <p id="password-error" role="alert" className="text-sm text-destructive">{errors.password}</p>}
+                </div>
+                <div className="grid gap-1.5">
+                    <label className="flex items-center gap-2 text-sm font-medium">
+                        <input type="checkbox" checked={data.remember} onChange={(event) => setData('remember', event.target.checked)}
+                            aria-invalid={Boolean(errors.remember)} aria-describedby={errors.remember ? 'remember-error' : undefined} />
+                        Remember me on this device
+                    </label>
+                    {errors.remember && <p id="remember-error" role="alert" className="text-sm text-destructive">{errors.remember}</p>}
                 </div>
                 {captcha?.provider === 'turnstile' && <div ref={challenge.container} />}
                 {message && <p ref={captchaAlert} tabIndex={-1} role="alert" className="text-sm text-destructive">{message}</p>}

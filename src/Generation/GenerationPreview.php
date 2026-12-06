@@ -13,6 +13,8 @@ final readonly class GenerationPreview
         public bool $withMenu,
         public ?CrudSource $source = null,
         public ?SchemaMetadata $schema = null,
+        public array $overrides = [],
+        public bool $bulkDelete = false,
     ) {
     }
 
@@ -22,6 +24,6 @@ final readonly class GenerationPreview
             throw new \LogicException("Only a CRUD preview has a resource definition.");
         }
 
-        return $factory->make($this->schema, $this->uri, $this->indexRoute, basename($this->uri), $this->title);
+        return $factory->make($this->schema, $this->uri, $this->indexRoute, basename($this->uri), $this->title, $this->overrides);
     }
 }

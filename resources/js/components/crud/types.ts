@@ -20,7 +20,7 @@ export type CrudFilters = {
 export type CrudIndexProps<T> = {
     records: T[]
     rowActions: RecordActions[]
-    actions: { index: string; create: string | null }
+    actions: { index: string; create: string | null; bulkDelete?: string }
     pagination: { page: number; perPage: number; previous: string | null; next: string | null }
     filters: CrudFilters
 }
@@ -28,6 +28,7 @@ export type CrudFormProps<T> = {
     record?: T
     actions: { index: string | null; save: string }
     relations: Record<string, string[]>
+    relationSearch?: Record<string, string>
 }
 
 export const control = 'min-h-9 rounded-md border border-border bg-background px-3 py-2 text-sm'

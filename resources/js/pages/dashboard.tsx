@@ -4,8 +4,10 @@ import { AdminLayout } from '@lqa/components/admin-layout'
 import type { NotificationInbox } from '@lqa/components/notification-inbox'
 
 export default function Dashboard() {
-    const { admin, notificationInbox } = usePage<{
+    const { admin, notificationInbox, template, links } = usePage<{
         admin: { name: string }
+        template?: string
+        links: { profile?: string | null }
         notificationInbox?: NotificationInbox | null
     }>().props
 
@@ -14,7 +16,23 @@ export default function Dashboard() {
             <Head title="Dashboard" />
             <h1 className="text-3xl font-semibold tracking-tight">Dashboard</h1>
             <p className="mt-1.5 text-sm text-muted-foreground">Signed in as {admin.name}.</p>
-            {notificationInbox && notificationInbox.unread > 0 ? (
+            {template === 'shadcn-admin' ? (
+                <div className="mt-7 grid gap-4 sm:grid-cols-2">
+                    {notificationInbox && <Link href={notificationInbox.index}
+                        className="rounded-xl border border-border bg-card p-5 shadow-xs hover:bg-accent">
+                        <div className="flex items-center justify-between gap-3">
+                            <h2 className="text-sm font-medium">Unread notifications</h2>
+                            <Bell size={17} aria-hidden="true" />
+                        </div>
+                        <p className="mt-3 text-2xl font-semibold tabular-nums">{notificationInbox.unread}</p>
+                    </Link>}
+                    {links.profile && <Link href={links.profile}
+                        className="rounded-xl border border-border bg-card p-5 shadow-xs hover:bg-accent">
+                        <h2 className="text-sm font-medium">Profile</h2>
+                        <p className="mt-3 break-words text-xl font-semibold">{admin.name}</p>
+                    </Link>}
+                </div>
+            ) : notificationInbox && notificationInbox.unread > 0 ? (
                 <Link href={notificationInbox.index}
                     className="mt-7 flex max-w-sm items-center gap-4 rounded-xl border border-border bg-card p-5 hover:bg-accent">
                     <span className="grid size-10 place-items-center rounded-lg bg-accent text-accent-foreground">

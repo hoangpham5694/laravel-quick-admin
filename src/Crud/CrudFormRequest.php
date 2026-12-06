@@ -22,7 +22,7 @@ abstract class CrudFormRequest extends FormRequest
             $this->record = $controller->authorizedRecord($this, (string) $this->route('record'), 'update');
         } else {
             $controller->authorize($this, 'create', $controller::MODEL);
-            $controller->scope();
+            $controller->scope($controller->admin($this));
         }
 
         return true;
@@ -44,6 +44,13 @@ abstract class CrudFormRequest extends FormRequest
                 $fieldRules[] = 'nullable';
             } elseif ($fieldRules[1] === 'sometimes') {
                 $fieldRules[] = 'required';
+            }
+            if (isset($definition['upload'])) {
+                $upload = $definition['upload'];
+                $mimeTypes = 'image/jpeg,image/png,image/webp'.($upload['kind'] === 'file' ? ',application/pdf' : '');
+                $rules[$name] = [...$fieldRules, 'file', 'max:'.$upload['maxKiB'], 'mimetypes:'.$mimeTypes];
+
+                continue;
             }
             array_push($fieldRules, ...$this->typeRules($definition));
 
@@ -143,10 +150,14 @@ abstract class CrudFormRequest extends FormRequest
     {
         $controller = $this->controller();
         $query = $model->getConnection()->table($relation['table']);
-        $allowed = false;
-        $query->where(function (\Illuminate\Database\Query\Builder $restricted) use ($controller, $name, &$allowed): void {
-            $allowed = $controller->scope()->constrainRelation($restricted, $controller->admin($this), $name);
-        });
+        $admin = $controller->admin($this);
+        $scope = $controller->scope($admin);
+        $allowed = true;
+        if ($scope !== null) {
+            $query->where(function (\Illuminate\Database\Query\Builder $restricted) use ($scope, $admin, $name, &$allowed): void {
+                $allowed = $scope->constrainRelation($restricted, $admin, $name);
+            });
+        }
         if (!$allowed) {
             return false;
         }

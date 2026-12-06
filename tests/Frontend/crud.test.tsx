@@ -39,6 +39,7 @@ afterEach(() => {
     cleanup()
     vi.clearAllMocks()
     vi.restoreAllMocks()
+    vi.unstubAllGlobals()
     vi.useRealTimers()
     mocks.url = '/admin/products'
     mocks.errors = {}
@@ -88,6 +89,15 @@ it('uses server rows and URLs, debounces and cancels superseded searches, and re
     expect((screen.getByRole('textbox', { name: 'Exact value' }) as HTMLInputElement).value).toBe('Kept')
 })
 
+it('renders stored text containing HTML markup as text in the results table', () => {
+    const title = '<strong>Displayed record</strong>'
+    render(<CrudTable {...props} records={[{ id: '1', title }]} />)
+
+    const cell = screen.getByRole('cell', { name: title })
+    expect(cell.textContent).toBe(title)
+    expect(cell.querySelector('strong')).toBeNull()
+})
+
 it('submits exact values once and keeps the typed input with its accessible validation error', async () => {
     const fields = [
         { name: 'title', label: 'Title', input: 'text', required: true, nullable: false, hasDefault: false, length: 100, choices: [] },
@@ -124,4 +134,56 @@ it('asks for confirmation and avoids duplicate delete requests', () => {
     fireEvent.click(button)
     expect(confirm).toHaveBeenCalledTimes(2)
     expect(mocks.remove).toHaveBeenCalledTimes(1)
+})
+
+it('limits bulk selection to deletable rows and submits the selected string keys', () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    render(<CrudTable {...props}
+        records={[...props.records, { id: 'denied', title: 'Denied' }]}
+        rowActions={[{ show: null, edit: null, delete: '/admin/products/9223372036854775807' }, props.rowActions[0]]}
+        actions={{ ...props.actions, bulkDelete: '/admin/products/bulk-delete' }} />)
+    const selected = screen.getByRole('checkbox')
+    fireEvent.click(selected)
+    fireEvent.click(screen.getByRole('button', { name: 'Delete selected (1)' }))
+    expect(mocks.visit).toHaveBeenCalledOnce()
+    expect(mocks.visit.mock.calls[0]).toEqual(['/admin/products/bulk-delete', expect.objectContaining({
+        method: 'post', data: { records: ['9223372036854775807'] },
+    })])
+})
+
+it('debounces relation lookup and preserves selection when paging', async () => {
+    vi.useFakeTimers()
+    const fetch = vi.fn()
+        .mockResolvedValueOnce({ ok: true, json: async () => ({ values: ['12'], more: true }) })
+        .mockResolvedValueOnce({ ok: true, json: async () => ({ values: ['112'], more: false }) })
+    vi.stubGlobal('fetch', fetch)
+    const fields = [{ name: 'category', label: 'Category', input: 'async-relation-select',
+        required: true, nullable: false, hasDefault: false, length: null, choices: [] }]
+    render(<CrudForm fields={fields} record={{ category: '12' }} relations={{}}
+        relationSearch={{ category: '/relations/category' }} actions={{ index: '/', save: '/1' }} />)
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search Category' }), { target: { value: '12' } })
+    await act(() => vi.advanceTimersByTimeAsync(249))
+    expect(fetch).not.toHaveBeenCalled()
+    await act(() => vi.advanceTimersByTimeAsync(1))
+    expect(fetch.mock.calls[0][0]).toBe('/relations/category?q=12&page=1')
+    fireEvent.click(screen.getByRole('button', { name: 'Next options' }))
+    await act(() => vi.advanceTimersByTimeAsync(250))
+    expect(fetch.mock.calls[1][0]).toBe('/relations/category?q=12&page=2')
+    expect((screen.getByRole('combobox', { name: 'Category' }) as HTMLSelectElement).value).toBe('12')
+})
+
+it('posts upload edits as multipart and keeps existing files when no replacement is selected', () => {
+    const fields = [{ name: 'attachment', label: 'Attachment', input: 'file',
+        required: false, nullable: true, hasDefault: false, length: null, choices: [] }]
+    render(<CrudForm fields={fields} record={{ attachment: 'lqa/previous.pdf' }}
+        relations={{}} actions={{ index: '/', save: '/1' }} />)
+    const save = screen.getByRole('button', { name: 'Save record' })
+    fireEvent.click(save)
+    expect(mocks.send.mock.calls[0]).toEqual(['post', '/1', { _method: 'PATCH' },
+        expect.objectContaining({ forceFormData: true })])
+    act(() => mocks.send.mock.calls[0][3].onFinish())
+    const file = new File(['%PDF-1.4'], 'upload.pdf', { type: 'application/pdf' })
+    fireEvent.change(screen.getByLabelText('Attachment'), { target: { files: [file] } })
+    fireEvent.click(save)
+    expect(mocks.send.mock.calls[1][2]).toEqual({ _method: 'PATCH', attachment: file })
 })

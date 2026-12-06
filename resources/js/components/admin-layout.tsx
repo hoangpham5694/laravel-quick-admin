@@ -8,6 +8,7 @@ import { NotificationDropdown, type NotificationInbox } from '@lqa/components/no
 import { ThemeSelect } from '@lqa/components/theme'
 
 type SharedProps = {
+    template?: 'default' | 'shadcn-admin'
     admin: { name: string }
     branding: { name: string }
     permissions?: { manageAdmins: boolean; manageMenu?: boolean }
@@ -86,7 +87,8 @@ function Navigation({ destinations, menu, site, collapsed = false, onNavigate }:
 }
 
 export function AdminLayout({ children }: { children: ReactNode }) {
-    const { props: { admin, branding, links, permissions, menu = [], notificationInbox, search }, url } = usePage<SharedProps>()
+    const { props: { admin, branding, links, permissions, menu = [], notificationInbox, search, template }, url } = usePage<SharedProps>()
+    const shadcn = template === 'shadcn-admin'
     const [collapsed, setCollapsed] = useState(false)
     const [drawer, setDrawer] = useState(false)
     const logout = useForm({})
@@ -107,7 +109,15 @@ export function AdminLayout({ children }: { children: ReactNode }) {
         destinations.push({ label: 'Menu settings', href: links.menu, Icon: Menu, active: path === links.menu })
     }
     const inboxActive = notificationInbox && path === notificationInbox.index
-    const current = inboxActive ? 'Notifications' : destinations.find((destination) => destination.active)?.label ?? 'Dashboard'
+    function activeMenuTitle(nodes: MenuNode[]): string | undefined {
+        for (const node of nodes) {
+            const child = activeMenuTitle(node.children)
+            if (child) return child
+            if (node.active) return node.title
+        }
+    }
+    const current = inboxActive ? 'Notifications' : destinations.find((destination) => destination.active)?.label
+        ?? (shadcn ? activeMenuTitle(menu) : undefined) ?? 'Dashboard'
 
     const options = [
         ...destinations.map(({ label, href, Icon }) => ({ label, href, icon: <Icon size={16} aria-hidden="true" />, internal: true })),
@@ -125,16 +135,17 @@ export function AdminLayout({ children }: { children: ReactNode }) {
     )
 
     return (
-        <div className="flex min-h-dvh bg-background text-foreground">
+        <div className="flex min-h-dvh bg-background text-foreground" data-lqa-layout={shadcn ? 'shadcn-admin' : undefined}>
             <a href="#lqa-main" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-md focus:bg-card focus:p-2">Skip to content</a>
             <aside id="lqa-sidebar" aria-label="Sidebar" data-collapsed={collapsed}
-                className={`sticky top-0 hidden h-dvh shrink-0 overflow-y-auto border-r border-border bg-sidebar px-3 py-4 md:flex md:flex-col ${collapsed ? 'w-16' : 'w-60'}`}>
-                <div className="mb-7 px-1">{brand}</div>
+                className={`sticky top-0 hidden h-dvh shrink-0 overflow-y-auto border-r border-border bg-sidebar px-3 py-4 md:flex md:flex-col ${collapsed ? 'w-16' : shadcn ? 'w-64' : 'w-60'}`}>
+                <div className={shadcn ? 'mb-5 rounded-lg border border-border bg-card p-2' : 'mb-7 px-1'}>{brand}</div>
+                {shadcn && !collapsed && <p className="mb-2 px-3 text-xs font-medium text-muted-foreground">Navigation</p>}
                 <Navigation destinations={destinations} menu={menu} site={links.site} collapsed={collapsed} />
             </aside>
 
             <div className="min-w-0 flex-1">
-                <header className="sticky top-0 z-10 flex min-h-14 items-center gap-2 border-b border-border bg-background px-3 sm:gap-3 sm:px-6">
+                <header className={`sticky top-0 z-10 flex items-center gap-2 border-b border-border bg-background px-3 sm:gap-3 sm:px-6 ${shadcn ? 'min-h-16' : 'min-h-14'}`}>
                     <button type="button" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
                         aria-expanded={!collapsed} aria-controls="lqa-sidebar" onClick={() => setCollapsed(!collapsed)}
                         className={`${action} hidden px-2.5 md:inline-flex`}><PanelLeft size={17} aria-hidden="true" /></button>
@@ -160,6 +171,7 @@ export function AdminLayout({ children }: { children: ReactNode }) {
                         </Dialog.Portal>
                     </Dialog.Root>
 
+                    {shadcn && <span aria-hidden="true" className="hidden h-5 w-px bg-border sm:block" />}
                     <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground sm:text-sm">
                         <span className="hidden sm:inline">Admin</span>
                         <ChevronRight size={13} className="hidden sm:block" aria-hidden="true" />
@@ -192,7 +204,7 @@ export function AdminLayout({ children }: { children: ReactNode }) {
                     </div>
                 </header>
 
-                <main id="lqa-main" tabIndex={-1} className="mx-auto max-w-6xl px-4 py-8 outline-none sm:px-7 sm:py-10">
+                <main id="lqa-main" tabIndex={-1} className={`mx-auto px-4 py-8 outline-none sm:px-7 sm:py-10 ${shadcn ? 'max-w-screen-2xl' : 'max-w-6xl'}`}>
                     {children}
                 </main>
             </div>

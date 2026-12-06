@@ -1,0 +1,23 @@
+{
+    "compilerOptions": {
+        "strict": true,
+        "noEmit": true,
+        "target": "ES2022",
+        "module": "ESNext",
+        "moduleResolution": "Bundler",
+        "jsx": "react-jsx",
+        "types": [
+            "vite/client"
+        ],
+        "paths": {
+            "@lqa/*": [
+                "./resources/js/lqa/*"
+            ]
+        },
+        "forceConsistentCasingInFileNames": true
+    },
+    "include": [
+        "resources/js/lqa/**/*.ts",
+        "resources/js/lqa/**/*.tsx"
+    ]
+}

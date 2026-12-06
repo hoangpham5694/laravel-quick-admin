@@ -1,0 +1,12 @@
+<?php
+
+namespace {{namespace}};
+
+use HoangPhamDev\LaravelQuickAdmin\Search\GeneratedCrudSearchProvider;
+
+final class {{class}} extends GeneratedCrudSearchProvider
+{
+    public const CONTROLLER = {{controller}}::class;
+    public const LABEL = {{label}};
+    public const TITLE_FIELD = {{titleField}};
+}

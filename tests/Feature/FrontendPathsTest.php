@@ -31,6 +31,66 @@ class FrontendPathsTest extends TestCase
         $app->useConfigPath($app->basePath($root.'/config'));
     }
 
+    public function test_admin_template_is_shared_and_invalid_configuration_is_reported(): void
+    {
+        $this->withoutVite();
+        $this->get('/admin/login', ['X-Inertia' => 'true'])->assertOk()
+            ->assertJsonPath('props.template', 'default');
+        config(['lqa.template' => 'shadcn-admin']);
+        $this->get('/admin/login', ['X-Inertia' => 'true'])->assertOk()
+            ->assertJsonPath('props.template', 'shadcn-admin');
+        config(['lqa.template' => 'unknown']);
+        $this->get('/admin/login', ['X-Inertia' => 'true'])->assertOk()
+            ->assertJsonPath('props.template', 'default');
+        $this->artisan('lqa:doctor')
+            ->expectsOutputToContain('Invalid LQA template.')
+            ->assertExitCode(1);
+    }
+
+    public function test_scaffold_commands_select_components_preserve_customizations_and_back_up_originals(): void
+    {
+        $root = config('lqa.paths.resources');
+        $manifestPath = base_path('.lqa/scaffold.json');
+        $storage = base_path($root.'/storage');
+        $this->app->useStoragePath($storage);
+        $this->beforeApplicationDestroyed(fn () => File::deleteDirectory(base_path($root)));
+        $this->beforeApplicationDestroyed(fn () => File::deleteDirectory(dirname($manifestPath)));
+        $relative = $root.'/js/lqa/components/theme.tsx';
+        $target = base_path($relative);
+        $options = ['--only' => ['theme.tsx']];
+        $this->artisan('lqa:publish-components', [...$options, '--dry-run' => true])
+            ->expectsOutput('Create '.$relative)->assertExitCode(0);
+        self::assertFileDoesNotExist($target);
+        self::assertFileDoesNotExist($manifestPath);
+        $this->artisan('lqa:publish-components', $options)->assertExitCode(0);
+        $current = File::get($target);
+        self::assertFileDoesNotExist(base_path($root.'/js/lqa/app.tsx'));
+
+        $manifest = json_decode(File::get($manifestPath), true, flags: JSON_THROW_ON_ERROR);
+        $before = "// Older scaffold\n";
+        $manifest['files'][$relative]['sha256'] = hash('sha256', $before);
+        File::put($target, $before);
+        File::put($manifestPath, json_encode($manifest, JSON_THROW_ON_ERROR));
+        $hostFile = base_path($root.'/js/lqa/components/flash-toasts.tsx');
+        File::put($hostFile, "// Host changes\n");
+
+        $status = \Illuminate\Support\Facades\Artisan::call('lqa:update-scaffold', ['--dry-run' => true, '--diff' => true]);
+        $output = \Illuminate\Support\Facades\Artisan::output();
+        self::assertSame(0, $status, $output);
+        self::assertStringContainsString('Update original '.$relative, $output);
+        self::assertStringContainsString('Keep host file '.$root.'/js/lqa/components/flash-toasts.tsx', $output);
+        self::assertStringContainsString('-// Older scaffold', $output);
+        self::assertSame($before, File::get($target));
+        self::assertDirectoryDoesNotExist($storage.'/app/lqa-scaffold-backups');
+        $this->artisan('lqa:update-scaffold')->assertExitCode(0);
+        self::assertSame($current, File::get($target));
+        self::assertSame("// Host changes\n", File::get($hostFile));
+        $backup = File::directories($storage.'/app/lqa-scaffold-backups');
+        self::assertCount(1, $backup);
+        self::assertSame($before, File::get($backup[0].'/'.$relative));
+        self::assertSame($manifest, json_decode(File::get($backup[0].'/.lqa/scaffold.json'), true, flags: JSON_THROW_ON_ERROR));
+    }
+
     public function test_custom_resource_root_is_used_by_install_doctor_and_admin_view(): void
     {
         $root = config('lqa.paths.resources');

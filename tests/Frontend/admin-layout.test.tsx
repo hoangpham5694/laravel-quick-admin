@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
     page: {
         url: '/admin',
         props: {
+            template: 'default' as 'default' | 'shadcn-admin',
             admin: { id: 1, name: 'Fixture Admin' },
             branding: { name: 'Laravel Quick Admin' },
             links: { dashboard: '/admin', logout: '/admin/logout', site: '/', profile: '/admin/profile', admins: '/admin/admins', menu: '/admin/menu' },
@@ -51,6 +52,7 @@ const media = {
 beforeEach(() => {
     localStorage.clear()
     mocks.page.url = '/admin'
+    mocks.page.props.template = 'default'
     mocks.page.props.permissions.manageAdmins = false
     mocks.page.props.permissions.manageMenu = false
     mocks.page.props.menu = []
@@ -204,4 +206,18 @@ it('reorders siblings and prevents choosing descendants as parents in the editor
     expect(within(parent).getByRole('option', { name: 'Other' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Remove item' })).toBeNull()
     expect((screen.getByRole('button', { name: 'Import menu' }) as HTMLButtonElement).disabled).toBe(true)
+})
+
+it('renders the same generated content in the selected template and uses the permitted menu for its breadcrumb', () => {
+    mocks.page.props.template = 'shadcn-admin'
+    mocks.page.url = '/admin/article'
+    mocks.page.props.menu = [{ id: 1, title: 'Article', href: '/admin/article', newTab: false, active: true, children: [] }]
+    const view = render(<ThemeProvider><AdminLayout><h1>Generated resource</h1></AdminLayout></ThemeProvider>)
+    expect(view.container.querySelector('[data-lqa-layout="shadcn-admin"]')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Generated resource' })).toBeTruthy()
+    expect(within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getByText('Article')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Admin accounts' })).toBeNull()
+    mocks.page.props.permissions.manageAdmins = true
+    view.rerender(<ThemeProvider><AdminLayout><h1>Generated resource</h1></AdminLayout></ThemeProvider>)
+    expect(screen.getByRole('link', { name: 'Admin accounts' })).toBeTruthy()
 })

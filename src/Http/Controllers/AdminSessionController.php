@@ -6,6 +6,7 @@ use HoangPhamDev\LaravelQuickAdmin\Services\LoginCaptcha;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -33,7 +34,10 @@ class AdminSessionController
         $credentials = $request->validate([
             'email' => ['required', 'string', 'email', 'max:255'],
             'password' => ['required', 'string', 'max:1024'],
+            'remember' => ['sometimes', 'boolean'],
         ]);
+        $remember = (bool) ($credentials['remember'] ?? false);
+        unset($credentials['remember']);
 
         $key = 'lqa.login:'.hash('sha256', Str::lower($credentials['email']).'|'.$request->ip());
         if (RateLimiter::tooManyAttempts($key, 5)) {
@@ -67,12 +71,21 @@ class AdminSessionController
             }
         }
 
-        if (!Auth::guard(config('lqa.guard'))->attempt($credentials)) {
+        $guard = Auth::guard(config('lqa.guard'));
+        if ($remember) {
+            $guard->setRememberDuration(max(1, (int) config('lqa.remember_me.duration_minutes', 10080)));
+        }
+
+        if (!$guard->attempt($credentials, $remember)) {
             RateLimiter::hit($key, 60);
 
             throw ValidationException::withMessages([
                 'email' => __('The provided credentials do not match our records.'),
             ]);
+        }
+
+        if (!$remember && $request->cookies->has($guard->getRecallerName())) {
+            Cookie::expire($guard->getRecallerName());
         }
 
         RateLimiter::clear($key);

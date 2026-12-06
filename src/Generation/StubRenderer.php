@@ -21,6 +21,17 @@ final class StubRenderer
         $slug = basename($preview->uri);
         $namespace = rtrim($this->app->getNamespace(), '\\');
         $controller = basename($preview->files[$preview->source?->createModel ? 1 : 0], '.php');
+        $extraRoutes = '';
+        if ($preview->bulkDelete) {
+            $extraRoutes .= "\n        Route::post('/bulk-delete', 'bulkDestroy')->name('bulk-delete');";
+        }
+        foreach ($resource?->fields ?? [] as $field) {
+            if (($field->relation['async'] ?? false) && $field->editable) {
+                $extraRoutes .= "\n        Route::get('/relations/{field}', 'searchRelation')->name('relations.search');"
+                    ."\n        Route::get('/{record}/relations/{field}', 'searchRelation')->name('relations.edit');";
+                break;
+            }
+        }
         $files = [];
         foreach ($preview->files as $path) {
             $class = basename($path, '.php');
@@ -31,10 +42,10 @@ final class StubRenderer
                     'controller' => $namespace.'\\Http\\Controllers\\Lqa\\'.$controller,
                     'recordRoutes' => $resource === null
                         ? "        Route::get('/{record}/edit', 'edit')->name('edit');"
-                        : "        Route::get('/{record}/edit', 'edit')->name('edit');\n        Route::get('/{record}', 'show')->name('show');\n        Route::post('/', 'store')->name('store');\n        Route::match(['PUT', 'PATCH'], '/{record}', 'update')->name('update');\n        Route::delete('/{record}', 'destroy')->name('destroy');",
+                        : "        Route::get('/{record}/edit', 'edit')->name('edit');\n        Route::get('/{record}', 'show')->name('show');\n        Route::post('/', 'store')->name('store');\n        Route::match(['PUT', 'PATCH'], '/{record}', 'update')->name('update');\n        Route::delete('/{record}', 'destroy')->name('destroy');".$extraRoutes,
                 ]),
                 str_ends_with($path, '/'.$controller.'.php') => $resource !== null
-                    ? $this->crudController($resource, $preview->schema, $namespace, $controller)
+                    ? $this->crudController($resource, $preview->schema, $namespace, $controller, $preview->bulkDelete)
                     : $this->stub('controller.php', [
                     'namespace' => $namespace.'\\Http\\Controllers\\Lqa',
                     'class' => $controller,
@@ -70,7 +81,7 @@ final class StubRenderer
         return $files;
     }
 
-    private function crudController(ResourceDefinition $resource, SchemaMetadata $schema, string $namespace, string $controller): string
+    private function crudController(ResourceDefinition $resource, SchemaMetadata $schema, string $namespace, string $controller, bool $bulkDelete): string
     {
         $name = class_basename($resource->source->modelClass);
         $fields = [];
@@ -99,6 +110,7 @@ final class StubRenderer
             'keyBits' => $this->php($key->integerBits ?? 64),
             'keyUnsigned' => $this->php($key->unsigned),
             'fields' => $this->php($fields),
+            'bulkDelete' => $bulkDelete ? "\n    public const BULK_DELETE = true;" : '',
         ]);
     }
 
@@ -159,7 +171,7 @@ PHP;
             return $this->stub('fields.tsx', [
                 'exportName' => 'columns',
                 'fields' => $this->json(array_values(array_map(static fn (FieldDefinition $field): array => [
-                    'name' => $field->name, 'label' => Str::headline($field->name),
+                    'name' => $field->name, 'label' => $field->label ?? Str::headline($field->name),
                     'sortable' => $field->sortable, 'searchable' => $field->searchable,
                 ], $columns))),
             ]);
@@ -170,7 +182,7 @@ PHP;
         return $this->stub('crud-form.tsx', [
             'typeImport' => $this->json('@lqa/types/'.$this->componentName($resource)),
             'fields' => $this->json(array_values(array_map(static fn (FieldDefinition $field): array => [
-                'name' => $field->name, 'label' => Str::headline($field->name), 'input' => $field->input,
+                'name' => $field->name, 'label' => $field->label ?? Str::headline($field->name), 'input' => $field->input,
                 'nullable' => $field->nullable, 'required' => $field->validation['requiredOnCreate'],
                 'hasDefault' => $field->default !== null, 'length' => $field->validation['length'],
                 'choices' => $field->validation['choices'],
@@ -209,6 +221,16 @@ PHP;
     private function stub(string $file, array $values): string
     {
         $path = __DIR__.'/../../stubs/generator/'.$file.'.stub';
+        $customDirectory = config('lqa.generator.stubs');
+        if (is_string($customDirectory) && $customDirectory !== '') {
+            if (!preg_match('~\A[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*\z~', $customDirectory)) {
+                throw new RuntimeException('Custom stubs must use a host-relative directory.');
+            }
+            $custom = $this->app->basePath($customDirectory.'/'.$file.'.stub');
+            if (is_file($custom)) {
+                $path = $custom;
+            }
+        }
         $stub = is_file($path) ? file_get_contents($path) : false;
         if ($stub === false) {
             throw new RuntimeException('Missing generator stub ['.$file.'].');
