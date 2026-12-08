@@ -1,6 +1,7 @@
 import { Head, Link, usePage } from '@inertiajs/react'
 import { Bell, LayoutDashboard } from 'lucide-react'
 import { AdminLayout } from '@lqa/components/admin-layout'
+import { CountChart } from '@lqa/components/ui/count-chart'
 import type { NotificationInbox } from '@lqa/components/notification-inbox'
 
 export default function Dashboard() {
@@ -31,6 +32,12 @@ export default function Dashboard() {
                         <h2 className="text-sm font-medium">Profile</h2>
                         <p className="mt-3 break-words text-xl font-semibold">{admin.name}</p>
                     </Link>}
+                    {notificationInbox && <div className="min-w-0 sm:col-span-2">
+                        <CountChart title="Recent notifications" data={notificationInbox.recent?.length ? [
+                            { label: 'Read', count: notificationInbox.recent.filter((entry) => entry.readAt !== null).length },
+                            { label: 'Unread', count: notificationInbox.recent.filter((entry) => entry.readAt === null).length },
+                        ] : []} />
+                    </div>}
                 </div>
             ) : notificationInbox && notificationInbox.unread > 0 ? (
                 <Link href={notificationInbox.index}

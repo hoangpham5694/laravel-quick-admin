@@ -35,10 +35,10 @@ class FrontendPathsTest extends TestCase
     {
         $this->withoutVite();
         $this->get('/admin/login', ['X-Inertia' => 'true'])->assertOk()
-            ->assertJsonPath('props.template', 'default');
-        config(['lqa.template' => 'shadcn-admin']);
-        $this->get('/admin/login', ['X-Inertia' => 'true'])->assertOk()
             ->assertJsonPath('props.template', 'shadcn-admin');
+        config(['lqa.template' => 'default']);
+        $this->get('/admin/login', ['X-Inertia' => 'true'])->assertOk()
+            ->assertJsonPath('props.template', 'default');
         config(['lqa.template' => 'unknown']);
         $this->get('/admin/login', ['X-Inertia' => 'true'])->assertOk()
             ->assertJsonPath('props.template', 'default');

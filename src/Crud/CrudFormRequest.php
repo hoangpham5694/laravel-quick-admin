@@ -54,6 +54,17 @@ abstract class CrudFormRequest extends FormRequest
             }
             array_push($fieldRules, ...$this->typeRules($definition));
 
+            if ($definition['multiSelect'] ?? false) {
+                $fieldRules[] = static function (string $attribute, mixed $value, \Closure $fail) use ($definition): void {
+                    $items = json_decode($value, false, 512, JSON_THROW_ON_ERROR);
+                    if (!is_array($items) || count($items) > count($definition['choices'])
+                        || array_filter($items, static fn ($item) => !in_array($item, $definition['choices'], true))
+                        || count(array_unique($items)) !== count($items)) {
+                        $fail(__('Select distinct values from the available choices.'));
+                    }
+                };
+            }
+
             if ($definition['unique']) {
                 $unique = Rule::unique($model::class, $name);
                 if ($this->record !== null) {

@@ -26,7 +26,7 @@ final class SchemaOverrides
 
         $fields = [];
         foreach ($document->fields as $entry) {
-            self::object($entry, ['name', 'label', 'input', 'visible', 'editable', 'searchable', 'sortable', 'validation', 'relation', 'upload'], 'field');
+            self::object($entry, ['name', 'label', 'input', 'visible', 'editable', 'searchable', 'sortable', 'validation', 'relation', 'upload', 'choices'], 'field');
             $name = $entry->name ?? null;
             if (!is_string($name) || isset($fields[$name])) {
                 throw new InvalidArgumentException('Schema fields require unique names.');
@@ -62,13 +62,38 @@ final class SchemaOverrides
             throw new InvalidArgumentException($name.'.label must be a non-empty string of at most 255 characters.');
         }
         $input = array_key_exists('input', $values) ? $entry->input : $field->input;
+        $textInputs = ['text', 'textarea', 'rich-text'];
         if (array_key_exists('input', $values) && (!$editable || !is_string($input)
-            || ($input !== $field->input && (!in_array($input, ['text', 'textarea'], true)
-                || !in_array($field->input, ['text', 'textarea'], true))))) {
+            || ($input !== $field->input
+                && !(in_array($input, $textInputs, true) && in_array($field->input, $textInputs, true))
+                && !($input === 'multi-select' && in_array($field->input, ['json', 'textarea'], true))))) {
             throw new InvalidArgumentException('Unsupported input override for ['.$name.'].');
         }
 
         $validation = $field->validation;
+        $transport = $field->transport;
+        $typescript = $field->typescript;
+        if ($input === 'multi-select') {
+            if ($validation['unique'] || $field->relation !== null) {
+                throw new InvalidArgumentException('Multi-select requires a non-unique field without a foreign key ['.$name.'].');
+            }
+            $transport = 'json';
+            $typescript = 'unknown';
+            $searchable = false;
+            $sortable = false;
+            $validation['kind'] = 'json';
+            $choices = $entry->choices ?? null;
+            if (!is_array($choices) || $choices === [] || count($choices) > 100
+                || array_filter($choices, static fn ($choice) => !is_string($choice) || trim($choice) !== $choice || $choice === '' || mb_strlen($choice) > 255)
+                || count(array_unique($choices)) !== count($choices)) {
+                throw new InvalidArgumentException('Multi-select requires 1 to 100 unique string choices for ['.$name.'].');
+            }
+            $validation['choices'] = $choices;
+            $validation['multiSelect'] = true;
+        } elseif (array_key_exists('choices', $values)) {
+            throw new InvalidArgumentException('Choices require a multi-select field ['.$name.'].');
+        }
+
         if (array_key_exists('validation', $values)) {
             self::object($entry->validation, ['length', 'requiredOnCreate'], $name.'.validation');
             if (!$editable) {
@@ -108,7 +133,7 @@ final class SchemaOverrides
             self::object($entry->upload, ['kind', 'maxKiB'], $name.'.upload');
             $kind = $entry->upload->kind ?? null;
             $max = $entry->upload->maxKiB ?? null;
-            if (!$editable || $relation !== null || $validation['unique']
+            if (!$editable || $relation !== null || $validation['unique'] || in_array($input, ['rich-text', 'multi-select'], true)
                 || !in_array($field->input, ['text', 'textarea'], true)
                 || ($validation['length'] !== null && $validation['length'] < 64)
                 || !in_array($kind, ['file', 'image'], true) || !is_int($max) || $max < 1 || $max > 10240) {
@@ -120,7 +145,7 @@ final class SchemaOverrides
         }
 
         return new FieldDefinition(
-            $field->name, $field->transport, $editable ? $input : 'readonly', $field->typescript,
+            $field->name, $transport, $editable ? $input : 'readonly', $typescript,
             $field->nullable, $visible, $editable, $searchable, $sortable, $field->default, $validation, $relation, $label,
         );
     }

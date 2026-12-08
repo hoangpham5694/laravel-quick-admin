@@ -125,19 +125,19 @@ it('submits exact values once and keeps the typed input with its accessible vali
 })
 
 it('asks for confirmation and avoids duplicate delete requests', () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true)
     render(<CrudRecordActions actions={{ show: null, edit: null, delete: '/admin/products/1' }} />)
-    const button = screen.getByRole('button', { name: 'Delete' })
-    fireEvent.click(button)
+    const trigger = screen.getByRole('button', { name: 'Delete' })
+    fireEvent.click(trigger)
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(mocks.remove).not.toHaveBeenCalled()
-    fireEvent.click(button)
-    fireEvent.click(button)
-    expect(confirm).toHaveBeenCalledTimes(2)
+    fireEvent.click(trigger)
+    const confirm = screen.getByRole('button', { name: 'Delete record' })
+    fireEvent.click(confirm)
+    fireEvent.click(confirm)
     expect(mocks.remove).toHaveBeenCalledTimes(1)
 })
 
 it('limits bulk selection to deletable rows and submits the selected string keys', () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     render(<CrudTable {...props}
         records={[...props.records, { id: 'denied', title: 'Denied' }]}
         rowActions={[{ show: null, edit: null, delete: '/admin/products/9223372036854775807' }, props.rowActions[0]]}
@@ -145,6 +145,7 @@ it('limits bulk selection to deletable rows and submits the selected string keys
     const selected = screen.getByRole('checkbox')
     fireEvent.click(selected)
     fireEvent.click(screen.getByRole('button', { name: 'Delete selected (1)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete records' }))
     expect(mocks.visit).toHaveBeenCalledOnce()
     expect(mocks.visit.mock.calls[0]).toEqual(['/admin/products/bulk-delete', expect.objectContaining({
         method: 'post', data: { records: ['9223372036854775807'] },
@@ -172,7 +173,7 @@ it('debounces relation lookup and preserves selection when paging', async () => 
     expect((screen.getByRole('combobox', { name: 'Category' }) as HTMLSelectElement).value).toBe('12')
 })
 
-it('posts upload edits as multipart and keeps existing files when no replacement is selected', () => {
+it('posts upload edits as multipart and keeps existing files when no replacement is selected', async () => {
     const fields = [{ name: 'attachment', label: 'Attachment', input: 'file',
         required: false, nullable: true, hasDefault: false, length: null, choices: [] }]
     render(<CrudForm fields={fields} record={{ attachment: 'lqa/previous.pdf' }}
@@ -183,7 +184,7 @@ it('posts upload edits as multipart and keeps existing files when no replacement
         expect.objectContaining({ forceFormData: true })])
     act(() => mocks.send.mock.calls[0][3].onFinish())
     const file = new File(['%PDF-1.4'], 'upload.pdf', { type: 'application/pdf' })
-    fireEvent.change(screen.getByLabelText('Attachment'), { target: { files: [file] } })
+    await act(async () => fireEvent.change(screen.getByLabelText('Attachment'), { target: { files: [file] } }))
     fireEvent.click(save)
     expect(mocks.send.mock.calls[1][2]).toEqual({ _method: 'PATCH', attachment: file })
 })

@@ -76,6 +76,7 @@ For TypeScript and editor resolution, merge these settings into the active host 
 ```json
 {
     "compilerOptions": {
+        "skipLibCheck": true,
         "target": "ES2022",
         "module": "ESNext",
         "moduleResolution": "Bundler",
@@ -89,7 +90,7 @@ For TypeScript and editor resolution, merge these settings into the active host 
 }
 ```
 
-LQA loads Tailwind through `resources/css/lqa.css` from the admin entry. Public Blade views continue to use the host's existing CSS and JavaScript entries. The package provides a separate Inertia root view and isolates LQA shared props on its routes. Keep the `web` middleware in the LQA middleware stack for sessions and CSRF.
+LQA loads Tailwind through `resources/css/lqa.css` from the admin entry. Public Blade views continue to use the host's existing CSS and JavaScript entries. The package provides a separate Inertia root view and isolates LQA shared props on its routes. Keep the `web` middleware in the LQA middleware stack for sessions and CSRF. Follow [Integrate the CRUD components](#integrate-the-crud-components) to add the shared widgets to a resource or custom admin page.
 
 ## 4. Local development and package sources
 
@@ -170,7 +171,7 @@ Sign in and open **Products**. Create a product with a name, slug and price, ope
 
 Published assets and generated modules live in the host project. Customize the admin layout, theme, tables and forms in `resources/js/lqa` and `resources/css/lqa.css`. Edit a generated controller, FormRequest, route file, columns or form for business-specific fields and behavior. Public controllers can reuse the host Product model and its domain services.
 
-A new field can require a migration plus changes to the controller field definition, validation rules, TypeScript type, columns and form. Review mass assignment and record scope before exposing it. Keep host customizations in version control. JSON schema overrides and custom generator stubs are deferred.
+A new field can require a migration plus changes to the controller field definition, validation rules, TypeScript type, columns and form. Review mass assignment and record scope before exposing it. Keep host customizations in version control. Use [schema overrides](#optional-crud-schema) for supported field changes and custom generator stubs for recurring changes across resources.
 
 ## 9. Authentication, permissions and admin features
 
@@ -229,17 +230,112 @@ Save a versioned JSON file in the host and pass it to the generator. In this exa
 php artisan lqa:generate-crud --model=Product --schema=resources/lqa/products.json --with-bulk-delete --dry-run
 ```
 
-Field entries can override `label`, `input` (text and textarea), `visible`, `editable`, `searchable`, `sortable`, `validation.length`, `validation.requiredOnCreate` and inferred relations. Use `relation.enabled: false` to disable relation editing. Async lookup searches reference keys and returns 25 choices per page under the resource's authorization and relation scope. Bulk delete handles up to 50 selected records in one transaction, with the same delete policy and scope as single-record deletion. Approved upload types are JPEG, PNG and WebP for `image`, plus PDF for `file`. Configure a private Laravel filesystem disk in `lqa.crud.upload_disk`. The DB column stores a relative path. Replacing a managed file removes the previous version after the update commits. File download and retention after record deletion are owned by the host.
+Field entries can override `label`, `input` (including `text`, `textarea`, `rich-text` and `multi-select` on compatible columns), `visible`, `editable`, `searchable`, `sortable`, `validation.length`, `validation.requiredOnCreate` and inferred relations. Use `relation.enabled: false` to disable relation editing. Async lookup searches reference keys and returns 25 choices per page under the resource's authorization and relation scope. Bulk delete handles up to 50 selected records in one transaction, with the same delete policy and scope as single-record deletion. Approved upload types are JPEG, PNG and WebP for `image`, plus PDF for `file`. Configure a private Laravel filesystem disk in `lqa.crud.upload_disk`. The DB column stores a relative path. Replacing a managed file removes the previous version after the update commits. File download and retention after record deletion are owned by the host.
 
 Set `lqa.generator.stubs` to a host-relative directory such as `stubs/lqa` to override individual CRUD or UI templates. Copy the corresponding `.stub` files from the package and preserve their placeholders. The generator uses package templates for omitted files. Existing generated CRUD belongs to the host and can be upgraded by merging changes from a fresh generation.
 
 ### Shadcn Admin template
 
-LQA includes an optional template based on [Sat Naing’s Shadcn Admin v2.2.1](https://github.com/satnaing/shadcn-admin/releases/tag/v2.2.1). The layout and palette use the existing LQA dependencies and Inertia pages. Generated CRUD continues to use the shared `AdminLayout` and CRUD components. See [third-party notices](THIRD_PARTY_NOTICES.md).
+LQA uses a default template based on [Sat Naing’s Shadcn Admin v2.2.1](https://github.com/satnaing/shadcn-admin/releases/tag/v2.2.1). The layout and palette use the existing LQA dependencies and Inertia pages. Generated CRUD continues to use the shared `AdminLayout` and CRUD components. See [third-party notices](THIRD_PARTY_NOTICES.md).
 
-For an existing host, run `php artisan lqa:update-scaffold --dry-run --diff` and apply the update after review. If the host has customized `config/lqa.php`, add `'template' => env('LQA_TEMPLATE', 'default')` to that file. Merge upstream changes into any customized frontend files and rebuild the Vite assets.
+For an existing host, run `php artisan lqa:update-scaffold --dry-run --diff` and apply the update after review. If the host has customized `config/lqa.php`, add `'template' => env('LQA_TEMPLATE', 'shadcn-admin')` to that file. Merge upstream changes into any customized frontend files and rebuild the Vite assets.
 
-Set `LQA_TEMPLATE=shadcn-admin` in the host environment, rebuild Laravel’s config cache if used, and run `php artisan lqa:doctor`. Set `LQA_TEMPLATE=default` and refresh the config cache to switch back. Existing sessions, URLs and data are shared between both templates.
+With no `LQA_TEMPLATE` set, LQA uses Shadcn Admin. After an upgrade, rebuild Laravel’s config cache if used and run `php artisan lqa:doctor`. Set `LQA_TEMPLATE=default` and refresh the config cache to switch back. Existing sessions, URLs and data are shared between both templates.
+
+### Integrate the CRUD components
+
+Run the remaining commands from the **host Laravel project**. Start with the [host Vite and TypeScript setup](#3-add-lqa-to-an-existing-host). The default `@lqa` alias resolves to the published source in `resources/js/lqa`. Keep the LQA entry and its CSS import so component styles, theme and Sonner are loaded on admin pages.
+
+#### Install or upgrade the host scaffold
+
+```bash
+php artisan lqa:install --dry-run
+php artisan lqa:install --skip-npm
+```
+
+For a host that already has LQA, review and apply the scaffold update:
+
+```bash
+php artisan lqa:update-scaffold --dry-run --diff
+php artisan lqa:update-scaffold
+```
+
+Merge any skipped host customizations, especially the published form, table and layout. Then run the following commands for an npm host. Use the matching install and build commands if your host uses pnpm or Yarn.
+
+```bash
+npm install
+php artisan migrate
+npm run build
+php artisan lqa:doctor
+```
+
+#### Generate a CRUD resource with advanced fields
+
+For this example, use an existing `App\Models\Product` and add any missing columns in a host migration. Use a text column for `description`, a JSON or text column for `tags`, nullable string or text columns for `cover` and `attachment`, and date and datetime columns for `published_on` and `published_at`. Include editable columns in the existing model's fillable fields if the model declares them. Run `php artisan migrate` before generating.
+
+Save the following as `resources/lqa/product-components.json`:
+
+```json
+{
+    "version": 1,
+    "fields": [
+        { "name": "description", "input": "rich-text" },
+        { "name": "tags", "input": "multi-select", "choices": ["internal", "public", "featured"] },
+        { "name": "cover", "upload": { "kind": "image", "maxKiB": 2048 } },
+        { "name": "attachment", "upload": { "kind": "file", "maxKiB": 2048 } }
+    ]
+}
+```
+
+```bash
+php artisan lqa:generate-crud --model=Product --schema=resources/lqa/product-components.json --with-menu --with-bulk-delete --dry-run
+php artisan lqa:generate-crud --model=Product --schema=resources/lqa/product-components.json --with-menu --with-bulk-delete
+npm run build
+```
+
+Open the generated resource from the admin sidebar after signing in with an account authorized for the module. The generated form uses Inertia `useForm` and Laravel validation. Shadcn Select handles single-choice fields such as enums and inferred foreign keys. Date and datetime columns get calendar controls automatically. A date-only value is submitted as `YYYY-MM-DD`. The generated datetime control displays and submits UTC. Markdown is stored as text. Convert legacy SAG HTML before enabling the rich-text override and verify the resulting formatting. Multi-select validates the saved JSON against the configured choice list. Uploads store a disk-relative path, and nullable upload fields support clearing an existing file. See [Optional CRUD schema](#optional-crud-schema) for storage and permission details.
+
+For an existing generated resource, merge the relevant fields in the host's CRUD form and the generated controller's `FIELDS` metadata. Update the host model, record types and validation alongside them. To opt a specific index into virtual scrolling, add the `virtualize` prop to the existing `CrudTable` call. Laravel continues to paginate and filter the results.
+
+```tsx
+<CrudTable {...props} columns={columns} primaryKey="id" virtualize />
+```
+
+Keep your generated primary key if it differs from `id`.
+
+#### Use components in a custom admin page
+
+Run `php artisan lqa:generate-ui Reports --with-menu` to create an Inertia page with the LQA admin middleware and layout. In the generated controller's `index` action, keep its authorization check and pass a `counts` array to the existing `Inertia::render` call. Build each item as `{ label: string, count: number }` using the host's authorized query. In `resources/js/lqa/pages/reports/index.tsx`, render the chart:
+
+```tsx
+import { Head } from '@inertiajs/react'
+import { AdminLayout } from '@lqa/components/admin-layout'
+import { CountChart } from '@lqa/components/ui/count-chart'
+
+type ReportsProps = { counts: { label: string; count: number }[] }
+
+export default function Reports({ counts }: ReportsProps) {
+    return (
+        <div className="grid gap-5">
+            <Head title="Reports" />
+            <h1 className="text-3xl font-semibold">Reports</h1>
+            <CountChart title="Products by status" data={counts} />
+        </div>
+    )
+}
+
+Reports.layout = AdminLayout
+```
+
+| Feature | Host integration |
+|---|---|
+| Custom form fields | Import `SelectField` from `@lqa/components/ui/select-field` for a single value. Use `MultiSelectField`, `DateField`, `RichTextField` and `UploadField` from the corresponding files under `@lqa/components/crud`. Bind their values and callbacks to the page's Inertia `useForm` and pass Laravel field errors to the controls. The generated `CrudForm` shows the same wiring. |
+| Confirmation | Generated CRUD includes `CrudRecordActions` and confirmation for bulk deletion when enabled. For a custom action, import `ConfirmDialog` from `@lqa/components/ui/confirm-dialog`. Set `busy` from the request state, pass any server error and close the dialog after a successful mutation. |
+| Sortable menu | Use **Menu settings** in the admin, or import `SortableMenuTree` from `@lqa/components/sortable-menu-tree` for your own hierarchy. Pass items with `id`, `parent_id` and `title`. Persist the `onMove(id, parent, position)` result through an authorized Laravel endpoint. |
+| Global Search | `AdminLayout` includes the Command palette. Run `php artisan lqa:generate-search-provider ProductController` for a generated resource and register the returned class in `config/lqa.php` under `search.providers`. Test with an authorized account using Ctrl/⌘ + K. |
+| Notifications and icons | The published admin entry mounts Sonner once. Send `Inertia::flash('lqaToast', ['id' => (string) Str::uuid(), 'message' => __('Product saved.')]);` before redirecting from a successful mutation. Import icons from `lucide-react` and label icon-only controls. |
+
+Rebuild after editing the published React source. For a visual walkthrough of the shared widgets with sample data, see the [manual-test preview instructions](manual-test/README.md#trang-kiểm-tra-component-crud). Before retiring AdminLTE assets on a SAG host, verify routes, permissions, menu links, media paths and search providers on a staging copy.
 
 ## 10. Upgrade published scaffold and troubleshoot
 

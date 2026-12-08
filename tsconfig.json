@@ -5,12 +5,22 @@
         "moduleResolution": "Bundler",
         "jsx": "react-jsx",
         "strict": true,
+        "skipLibCheck": true,
         "noEmit": true,
         "types": ["vite/client"],
         "typeRoots": ["./manual-test/node_modules"],
         "paths": {
+            "@tiptap/*": ["./manual-test/node_modules/@tiptap/*"],
+            "cmdk": ["./manual-test/node_modules/cmdk"],
+            "@dnd-kit/*": ["./manual-test/node_modules/@dnd-kit/*"],
+            "@tanstack/react-virtual": ["./manual-test/node_modules/@tanstack/react-virtual"],
+            "recharts": ["./manual-test/node_modules/recharts"],
             "@tanstack/react-table": ["./manual-test/node_modules/@tanstack/react-table"],
-            "@lqa/*": ["./resources/js/*"],
+            "@lqa/*": ["./resources/js/*", "./manual-test/resources/js/lqa/*"],
+            "@radix-ui/react-alert-dialog": ["./manual-test/node_modules/@radix-ui/react-alert-dialog"],
+            "react-day-picker": ["./manual-test/node_modules/react-day-picker"],
+            "react-dropzone": ["./manual-test/node_modules/react-dropzone"],
+            "@radix-ui/react-select": ["./manual-test/node_modules/@radix-ui/react-select"],
             "@radix-ui/react-dialog": ["./manual-test/node_modules/@radix-ui/react-dialog"],
             "@radix-ui/react-dropdown-menu": ["./manual-test/node_modules/@radix-ui/react-dropdown-menu"],
             "lucide-react": ["./manual-test/node_modules/lucide-react"],
@@ -21,5 +31,5 @@
             "react-dom/*": ["./manual-test/node_modules/@types/react-dom/*"]
         }
     },
-    "include": ["resources/js/**/*.tsx", "manual-test/resources/js/lqa/**/*.tsx"]
+    "include": ["resources/js/**/*.tsx", "manual-test/resources/js/lqa/**/*.tsx", "manual-test/resources/js/lqa-preview/**/*.tsx"]
 }

@@ -432,19 +432,21 @@ abstract class GeneratedCrud
     {
         $data = $request->values($model);
         foreach ($data as $field => $value) {
-            if (!$value instanceof UploadedFile) {
+            if (!isset(static::FIELDS[$field]['validation']['upload'])) {
                 continue;
             }
 
             $disk = config('lqa.crud.upload_disk', 'local');
             $directory = 'lqa/'.substr(hash('sha256', static::ROUTE.':'.$field), 0, 16);
-            $path = $value->store($directory, $disk);
-            if ($path === false) {
-                throw ValidationException::withMessages([$field => __('The file could not be stored.')]);
-            }
+            if ($value instanceof UploadedFile) {
+                $path = $value->store($directory, $disk);
+                if ($path === false) {
+                    throw ValidationException::withMessages([$field => __('The file could not be stored.')]);
+                }
 
-            $newPaths[] = $path;
-            $data[$field] = $path;
+                $newPaths[] = $path;
+                $data[$field] = $path;
+            }
             $previous = $model->getRawOriginal($field);
             if (is_string($previous) && dirname($previous) === $directory
                 && preg_match('/^[a-zA-Z0-9]{40}\.[a-zA-Z0-9]+$/D', basename($previous))) {

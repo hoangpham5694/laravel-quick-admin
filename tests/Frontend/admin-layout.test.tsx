@@ -50,6 +50,12 @@ const media = {
 }
 
 beforeEach(() => {
+    vi.stubGlobal('ResizeObserver', class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+    })
+    Element.prototype.scrollIntoView ??= () => {}
     localStorage.clear()
     mocks.page.url = '/admin'
     mocks.page.props.template = 'default'
@@ -63,6 +69,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+    vi.unstubAllGlobals()
     cleanup()
     vi.unstubAllGlobals()
     document.documentElement.classList.remove('dark')
@@ -202,8 +209,11 @@ it('reorders siblings and prevents choosing descendants as parents in the editor
 
     fireEvent.click(screen.getByRole('button', { name: 'Parent', exact: true }))
     const parent = screen.getByRole('combobox', { name: 'Parent' })
-    expect(within(parent).queryByRole('option', { name: /Child/ })).toBeNull()
-    expect(within(parent).getByRole('option', { name: 'Other' })).toBeTruthy()
+    fireEvent.keyDown(parent, { key: 'Enter' })
+    const options = screen.getByRole('listbox')
+    expect(within(options).queryByRole('option', { name: /Child/ })).toBeNull()
+    expect(within(options).getByRole('option', { name: 'Other' })).toBeTruthy()
+    fireEvent.keyDown(options, { key: 'Escape' })
     expect(screen.queryByRole('button', { name: 'Remove item' })).toBeNull()
     expect((screen.getByRole('button', { name: 'Import menu' }) as HTMLButtonElement).disabled).toBe(true)
 })

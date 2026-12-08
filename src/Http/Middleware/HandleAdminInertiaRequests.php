@@ -42,7 +42,7 @@ class HandleAdminInertiaRequests extends Middleware
                 'maxLength' => SearchManager::MAX_LENGTH,
             ] : null,
             'locale' => config('lqa.locale') ?? app()->getLocale(),
-            'template' => config('lqa.template') === 'shadcn-admin' ? 'shadcn-admin' : 'default',
+            'template' => config('lqa.template', 'shadcn-admin') === 'shadcn-admin' ? 'shadcn-admin' : 'default',
             'branding' => ['name' => config('lqa.name')],
             'links' => [
                 'dashboard' => route('lqa.dashboard', absolute: false),

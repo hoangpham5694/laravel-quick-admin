@@ -1,6 +1,8 @@
+import { DataTable } from '@lqa/components/ui/data-table'
+import { ConfirmDialog } from '@lqa/components/ui/confirm-dialog'
 import { Link, router, usePage } from '@inertiajs/react'
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef, type SortingState } from '@tanstack/react-table'
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { button, primary } from '@lqa/components/account-fields'
 import { CrudRecordActions } from './record-actions'
 import { control, displayValue, type CrudColumn, type CrudIndexProps } from './types'
@@ -27,7 +29,8 @@ function listUrl(base: string, values: {
     return url.pathname + url.search
 }
 
-export function CrudTable<T extends object>({ columns, primaryKey, records, rowActions, actions, pagination, filters: inputFilters }: CrudIndexProps<T> & {
+export function CrudTable<T extends object>({ columns, primaryKey, records, rowActions, actions, pagination, filters: inputFilters, virtualize = false }: CrudIndexProps<T> & {
+    virtualize?: boolean
     columns: readonly CrudColumn[]
     primaryKey: keyof T & string
 }) {
@@ -42,6 +45,8 @@ export function CrudTable<T extends object>({ columns, primaryKey, records, rowA
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState('')
     const [selection, setSelection] = useState<string[]>([])
+    const [confirmBulk, setConfirmBulk] = useState(false)
+    const [bulkError, setBulkError] = useState('')
     const [deleting, setDeleting] = useState(false)
     const deletingRef = useRef(false)
     const visit = useRef<{ token?: { cancel: () => void }; timer?: number; id: number }>({ id: 0 })
@@ -82,17 +87,16 @@ export function CrudTable<T extends object>({ columns, primaryKey, records, rowA
     }
 
     function deleteSelected() {
-        if (!actions.bulkDelete || deletingRef.current || !selection.length
-            || !window.confirm('Delete the selected records?')) return
+        if (!actions.bulkDelete || deletingRef.current || !selection.length) return
         deletingRef.current = true
         cancelPending()
         setLoading(false)
         setDeleting(true)
-        setError('')
+        setBulkError('')
         router.visit(actions.bulkDelete, {
             method: 'post', data: { records: selection }, preserveScroll: true,
-            onSuccess: () => setSelection([]),
-            onError: (errors) => setError(Object.values(errors).flat()[0] ?? 'Could not delete selected records.'),
+            onSuccess: () => { setSelection([]); setConfirmBulk(false) },
+            onError: (errors) => setBulkError(Object.values(errors).flat()[0] ?? 'Could not delete selected records.'),
             onFinish: () => {
                 deletingRef.current = false
                 setDeleting(false)
@@ -107,13 +111,15 @@ export function CrudTable<T extends object>({ columns, primaryKey, records, rowA
         }, activeFilters)
     }
 
-    const definitions: ColumnDef<T>[] = useMemo(() => columns.map((column) => ({
+    const definitions: ColumnDef<T>[] = columns.map((column) => ({
         id: column.name,
         accessorFn: (record) => record[column.name as keyof T],
         header: column.label,
         enableSorting: column.sortable,
         cell: (cell) => displayValue(cell.getValue()),
-    })), [columns])
+    }))
+    if (actions.bulkDelete) definitions.unshift({ id: 'lqa-selection', header: 'Select' })
+    definitions.push({ id: 'lqa-actions', header: 'Actions' })
 
     const sorting: SortingState = filters.sort ? [{ id: filters.sort, desc: filters.direction === 'desc' }] : []
     const table = useReactTable({
@@ -163,58 +169,41 @@ export function CrudTable<T extends object>({ columns, primaryKey, records, rowA
                             .map((size) => <option key={size} value={size}>{size}</option>)}
                     </select>
                 </label>
-                {actions.bulkDelete && <button type="button" className={button}
-                    disabled={deleting || !selection.length} onClick={deleteSelected}>
-                    {deleting ? 'Deleting…' : 'Delete selected (' + selection.length + ')'}
-                </button>}
+                {actions.bulkDelete && <ConfirmDialog
+                    trigger={<button type="button" className={button} disabled={deleting || !selection.length}>
+                        Delete selected ({selection.length})
+                    </button>}
+                    title="Delete selected records?"
+                    description={`This will permanently delete ${selection.length} selected record(s).`}
+                    action="Delete records"
+                    open={confirmBulk}
+                    onOpenChange={(open) => { setBulkError(''); setConfirmBulk(open) }}
+                    onConfirm={deleteSelected}
+                    busy={deleting}
+                    error={bulkError}
+                />}
                 {actions.create && <Link href={actions.create} className={primary + ' ml-auto'} onClick={cancelPending}>Add record</Link>}
             </div>
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             {loading && <p role="status" className="text-sm text-muted-foreground">Loading records…</p>}
-            <div className="overflow-x-auto rounded-xl border border-border bg-card" aria-busy={loading}>
-                <table aria-label="Records" className="w-full text-left text-sm">
-                    <thead className="border-b border-border text-muted-foreground">
-                        {table.getHeaderGroups().map((group) => (
-                            <tr key={group.id}>
-                                {actions.bulkDelete && <th scope="col" className="px-4 py-3">Select</th>}
-                                {group.headers.map((header) => {
-                                    const direction = header.column.getIsSorted()
-                                    return <th key={header.id} scope="col" className="px-4 py-3"
-                                        aria-sort={header.column.getCanSort() ? direction === 'asc' ? 'ascending' : direction === 'desc' ? 'descending' : 'none' : undefined}>
-                                        {header.column.getCanSort()
-                                            ? <button type="button" onClick={() => go(address({
-                                                sort: header.column.id, direction: direction === 'asc' ? 'desc' : 'asc',
-                                            }))}>
-                                                {flexRender(header.column.columnDef.header, header.getContext())}
-                                                <span aria-hidden="true"> {direction === 'asc' ? '↑' : direction === 'desc' ? '↓' : '↕'}</span>
-                                            </button>
-                                            : flexRender(header.column.columnDef.header, header.getContext())}
-                                    </th>
-                                })}
-                                <th scope="col" className="px-4 py-3">Actions</th>
-                            </tr>
-                        ))}
-                    </thead>
-                    <tbody className="divide-y divide-border">
-                        {table.getRowModel().rows.map((row) => (
-                            <tr key={row.id}>
-                                {actions.bulkDelete && <td className="px-4 py-3">{rowActions[row.index]?.delete &&
-                                    <input type="checkbox" aria-label={'Select record ' + row.id}
-                                        checked={selection.includes(row.id)}
-                                        disabled={deleting || (selection.length >= 50 && !selection.includes(row.id))}
-                                        onChange={(event) => {
-                                            const checked = event.target.checked
-                                            setSelection((items) => checked ? [...items, row.id] : items.filter((id) => id !== row.id))
-                                        }} />}</td>}
-                                {row.getVisibleCells().map((cell) =>
-                                    <td key={cell.id} className="max-w-xs break-words px-4 py-3">{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}
-                                <td className="px-4 py-3">{rowActions[row.index] && <CrudRecordActions actions={rowActions[row.index]} beforeNavigate={cancelPending} />}</td>
-                            </tr>
-                        ))}
-                        {!records.length && <tr><td colSpan={columns.length + (actions.bulkDelete ? 2 : 1)} className="px-4 py-8 text-center">No records found.</td></tr>}
-                    </tbody>
-                </table>
-            </div>
+            <DataTable table={table} label="Records" empty="No records found." loading={loading} virtualize={virtualize}
+                onSort={(sort, direction) => go(address({ sort, direction }))}
+                renderCell={(cell) => {
+                    const { row } = cell
+                    if (cell.column.id === 'lqa-actions') {
+                        return rowActions[row.index] && <CrudRecordActions actions={rowActions[row.index]} beforeNavigate={cancelPending} />
+                    }
+                    if (cell.column.id === 'lqa-selection') {
+                        return rowActions[row.index]?.delete && <input type="checkbox" aria-label={'Select record ' + row.id}
+                            checked={selection.includes(row.id)}
+                            disabled={deleting || (selection.length >= 50 && !selection.includes(row.id))}
+                            onChange={(event) => {
+                                const checked = event.target.checked
+                                setSelection((items) => checked ? [...items, row.id] : items.filter((id) => id !== row.id))
+                            }} />
+                    }
+                    return flexRender(cell.column.columnDef.cell, cell.getContext())
+                }} />
             <nav aria-label="Record pages" className="flex items-center gap-3 text-sm" id={controls}>
                 {pagination.previous && <button type="button" className={button}
                     onClick={() => { if (pagination.previous) go(pagination.previous) }}>Previous</button>}

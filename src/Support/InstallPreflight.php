@@ -24,10 +24,23 @@ final class InstallPreflight
         '@inertiajs/react' => '^3.0',
         'react' => '^19.0',
         'react-dom' => '^19.0',
+        '@radix-ui/react-alert-dialog' => '^1.1',
+        'react-dropzone' => '^14.0',
+        'react-day-picker' => '^9.0',
+        '@dnd-kit/core' => '^6.0',
+        '@dnd-kit/sortable' => '^10.0',
+        '@dnd-kit/utilities' => '^3.0',
+        '@radix-ui/react-select' => '^2.0',
         '@radix-ui/react-dialog' => '^1.1',
         '@radix-ui/react-dropdown-menu' => '^2.1',
         'lucide-react' => '>=0.468 <2.0',
         'sonner' => '^2.0',
+        '@tanstack/react-virtual' => '^3.0',
+        'recharts' => '^3.0',
+        'cmdk' => '^1.0',
+        '@tiptap/react' => '^3.0',
+        '@tiptap/starter-kit' => '^3.0',
+        '@tiptap/markdown' => '^3.0',
         '@tanstack/react-table' => '^8.21',
         '@types/react' => '^19.0',
         '@types/react-dom' => '^19.0',
@@ -104,7 +117,7 @@ final class InstallPreflight
 
     public function checkBackend(): void
     {
-        if (!in_array(config('lqa.template', 'default'), ['default', 'shadcn-admin'], true)) {
+        if (!in_array(config('lqa.template', 'shadcn-admin'), ['default', 'shadcn-admin'], true)) {
             throw new RuntimeException('Invalid LQA template. Set LQA_TEMPLATE to default or shadcn-admin.');
         }
 
@@ -262,7 +275,10 @@ final class InstallPreflight
         foreach (array_diff_key(self::FRONTEND_CONSTRAINTS, $declared) as $package => $constraint) {
             $section = in_array($package, [
                 '@inertiajs/react', 'react', 'react-dom', '@radix-ui/react-dialog',
+                '@radix-ui/react-alert-dialog', '@radix-ui/react-select', 'react-dropzone', 'react-day-picker',
+                '@dnd-kit/core', '@dnd-kit/sortable', '@dnd-kit/utilities',
                 '@radix-ui/react-dropdown-menu', 'lucide-react', 'sonner', '@tanstack/react-table',
+                '@tanstack/react-virtual', 'recharts', 'cmdk', '@tiptap/react', '@tiptap/starter-kit', '@tiptap/markdown',
             ], true) ? 'dependencies' : 'devDependencies';
             $additions[$section][$package] = $defaults[$package] ?? $constraint;
         }

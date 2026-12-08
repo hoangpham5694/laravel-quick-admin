@@ -5,5 +5,6 @@
 /.idea/
 .DS_Store
 /manual-test/
+/install-test/
 /docs
 AGENTS.md

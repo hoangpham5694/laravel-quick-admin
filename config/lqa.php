@@ -5,7 +5,7 @@ return [
     'guard' => 'lqa_admin',
     'middleware' => ['web'],
     'name' => 'Laravel Quick Admin',
-    'template' => env('LQA_TEMPLATE', 'default'),
+    'template' => env('LQA_TEMPLATE', 'shadcn-admin'),
     'per_page' => 25,
     'locale' => null,
     'timezone' => null,

@@ -162,6 +162,8 @@ final class GeneratorWriteTest extends TestCase
             $table->bigIncrements('product_key');
             $table->string('title')->unique();
             $table->string('attachment')->nullable();
+            $table->text('description')->nullable();
+            $table->json('tags')->nullable();
             $table->integer('tenant_id')->default(1);
             $table->string('secret_token')->default('private');
             $table->foreignId('category_id')->constrained('crud_categories');
@@ -188,6 +190,8 @@ final class GeneratorWriteTest extends TestCase
         file_put_contents($override, '{"version":1,"fields":[
             {"name":"title","label":"Product title","validation":{"length":100}},
             {"name":"category_id","relation":{"async":true}},
+            {"name":"description","input":"rich-text"},
+            {"name":"tags","input":"multi-select","choices":["internal","public"]},
             {"name":"attachment","upload":{"kind":"file","maxKiB":128}}
         ]}');
         $this->artisan('lqa:generate-crud', $arguments)->assertExitCode(0);
@@ -348,6 +352,17 @@ final class GeneratorWriteTest extends TestCase
         self::assertSame([$oldPath], $disk->allFiles());
         $this->patch($url.'/71', ['attachment' => $pdf()])->assertRedirect($url);
         $disk->assertMissing($oldPath);
+        $latestPath = DB::table('crud_products')->where('product_key', 71)->value('attachment');
+        $this->patch($url.'/71', ['attachment' => null])->assertRedirect($url);
+        self::assertNull(DB::table('crud_products')->where('product_key', 71)->value('attachment'));
+        $disk->assertMissing($latestPath);
+
+        $this->patchJson($url.'/71', ['tags' => '["unknown"]'])->assertUnprocessable()->assertJsonValidationErrors('tags');
+        $this->patchJson($url.'/71', ['tags' => '["internal","internal"]'])->assertUnprocessable()->assertJsonValidationErrors('tags');
+        $this->patch($url.'/71', ['tags' => '["internal","public"]', 'description' => '**Details**'])->assertRedirect($url);
+        $this->get($url.'/71', $inertia)->assertOk()
+            ->assertJsonPath('props.record.tags', ['internal', 'public'])
+            ->assertJsonPath('props.record.description', '**Details**');
 
         $this->postJson($url.'/bulk-delete', ['records' => ['73', '74']])->assertForbidden();
         self::assertTrue(DB::table('crud_products')->where('product_key', 73)->exists());

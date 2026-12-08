@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import type { ComponentProps } from 'react'
 import { CommandPalette } from '@lqa/components/command-palette'
 import Dashboard from '@lqa/pages/dashboard'
@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({ visit: vi.fn(), inbox: null as { unread: numbe
 
 vi.mock('@inertiajs/react', () => ({
     Head: () => null,
+    router: { visit: mocks.visit },
     Link: (props: ComponentProps<'a'>) => <a {...props} onClick={(event) => {
         event.preventDefault()
         mocks.visit(props.href)
@@ -20,6 +21,15 @@ const destinations = [
     { label: 'Dashboard', href: '/office', internal: true, icon: null },
     { label: 'Profile', href: '/office/profile', internal: true, icon: null },
 ]
+
+beforeEach(() => {
+    vi.stubGlobal('ResizeObserver', class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+    })
+    Element.prototype.scrollIntoView ??= () => {}
+})
 
 afterEach(() => {
     cleanup()
@@ -35,7 +45,6 @@ it('opens with Cmd+K, moves selection with the arrow keys and activates it with 
     const input = within(dialogue).getByRole('combobox')
     const profile = within(dialogue).getByRole('option', { name: 'Profile' })
 
-    fireEvent.keyDown(input, { key: 'ArrowDown' })
     fireEvent.keyDown(input, { key: 'ArrowDown' })
     expect(input.getAttribute('aria-activedescendant')).toBe(profile.id)
     expect(profile.getAttribute('aria-selected')).toBe('true')

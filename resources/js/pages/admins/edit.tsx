@@ -1,4 +1,5 @@
-import * as Dialog from '@radix-ui/react-dialog'
+import { useState } from 'react'
+import { ConfirmDialog } from '@lqa/components/ui/confirm-dialog'
 import { Head, Link, useForm, usePage } from '@inertiajs/react'
 import { AdminLayout } from '@lqa/components/admin-layout'
 import { AccountField, button, panel, primary, type AdminAccount } from '@lqa/components/account-fields'
@@ -17,7 +18,8 @@ export default function EditAdmin({ account, actions }: {
         password: '',
         password_confirmation: '',
     })
-    const removal = useForm({})
+    const removal = useForm<Record<string, never>>({})
+    const [confirmRemoval, setConfirmRemoval] = useState(false)
     const title = account ? 'Edit admin' : 'Add admin'
 
     return (
@@ -71,21 +73,21 @@ export default function EditAdmin({ account, actions }: {
                 </div>
             </form>
             {actions.delete && (
-                <Dialog.Root>
-                    <Dialog.Trigger className={button + ' justify-self-start text-destructive'}>Remove admin</Dialog.Trigger>
-                    <Dialog.Portal>
-                        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/40" />
-                        <Dialog.Content className="fixed top-1/3 left-1/2 z-50 grid w-[min(28rem,calc(100%-2rem))] -translate-x-1/2 gap-4 rounded-xl border border-border bg-card p-5 shadow-xl">
-                            <Dialog.Title className="text-lg font-semibold">Remove admin?</Dialog.Title>
-                            <Dialog.Description className="text-sm text-muted-foreground">{account?.email} will lose access to the admin area.</Dialog.Description>
-                            <div className="flex justify-end gap-2">
-                                <Dialog.Close className={button}>Cancel</Dialog.Close>
-                                <button type="button" className={button + ' text-destructive'} disabled={removal.processing}
-                                    onClick={() => { if (actions.delete) removal.delete(actions.delete) }}>Remove account</button>
-                            </div>
-                        </Dialog.Content>
-                    </Dialog.Portal>
-                </Dialog.Root>
+                <ConfirmDialog
+                    trigger={<button type="button" className={button + ' justify-self-start text-destructive'}>Remove admin</button>}
+                    title="Remove admin?"
+                    description={account?.email + ' will lose access to the admin area.'}
+                    action="Remove account"
+                    open={confirmRemoval}
+                    onOpenChange={setConfirmRemoval}
+                    onConfirm={() => {
+                        if (actions.delete && !removal.processing) {
+                            removal.delete(actions.delete, { onSuccess: () => setConfirmRemoval(false) })
+                        }
+                    }}
+                    busy={removal.processing}
+                    error={Object.values(removal.errors).flat()[0]}
+                />
             )}
         </div>
     )

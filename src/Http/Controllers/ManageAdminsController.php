@@ -26,10 +26,7 @@ final class ManageAdminsController
                 'edit' => route('lqa.admins.edit', $admin, absolute: false),
             ], $admins->items()),
             'pagination' => [
-                '
-                
-                
-                page' => $admins->currentPage(),
+                'page' => $admins->currentPage(),
                 'lastPage' => $admins->lastPage(),
                 'previous' => $admins->previousPageUrl(),
                 'next' => $admins->nextPageUrl(),

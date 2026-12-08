@@ -1,7 +1,11 @@
 import { Head, router, useForm } from '@inertiajs/react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { AccountField, button, panel, primary } from '@lqa/components/account-fields'
 import { AdminLayout } from '@lqa/components/admin-layout'
+import { UploadField } from '@lqa/components/crud/upload-field'
+import { ConfirmDialog } from '@lqa/components/ui/confirm-dialog'
+import { SelectField } from '@lqa/components/ui/select-field'
+import { SortableMenuTree, treeRows, type TreeRow } from '@lqa/components/sortable-menu-tree'
 
 type MenuItem = {
     id: number
@@ -18,29 +22,11 @@ type MenuItem = {
 }
 type LinkType = { value: string; label: string }
 type Actions = { store: string; reorder: string; import: string; export: string }
-type TreeRow = { item: MenuItem; level: number; position: number; count: number }
 
 const input = 'w-full rounded-md border border-border bg-background px-3 py-2 text-sm'
 
-function treeRows(items: MenuItem[]): TreeRow[] {
-    const children = new Map<number | null, MenuItem[]>()
-    for (const item of items) {
-        const group = children.get(item.parent_id) ?? []
-        group.push(item)
-        children.set(item.parent_id, group)
-    }
-    function walk(parent: number | null, level: number): TreeRow[] {
-        const siblings = children.get(parent) ?? []
-        return siblings.flatMap((item, position) => [
-            { item, position, level, count: siblings.length },
-            ...walk(item.id, level + 1),
-        ])
-    }
-    return walk(null, 0)
-}
-
 function MenuEditor({ item, rows, linkTypes, store, close }: {
-    item: MenuItem | null; rows: TreeRow[]; linkTypes: LinkType[]; store: string; close: () => void
+    item: MenuItem | null; rows: TreeRow<MenuItem>[]; linkTypes: LinkType[]; store: string; close: () => void
 }) {
     const form = useForm({
         key: item?.key ?? '',
@@ -55,6 +41,7 @@ function MenuEditor({ item, rows, linkTypes, store, close }: {
         is_active: item?.is_active ?? true,
     })
     const deletion = useForm({})
+    const [confirmRemoval, setConfirmRemoval] = useState(false)
     const [deletionError, setDeletionError] = useState('')
     const currentIndex = item ? rows.findIndex((row) => row.item.id === item.id) : -1
     const current = rows[currentIndex]
@@ -90,24 +77,25 @@ function MenuEditor({ item, rows, linkTypes, store, close }: {
                     error={form.errors.title} onChange={(event) => form.setData('title', event.target.value)} />
                 <AccountField id="menu-key" label="Key" required maxLength={255} value={form.data.key}
                     error={form.errors.key} onChange={(event) => form.setData('key', event.target.value)} />
-                <label className="grid gap-1.5 text-sm font-medium">
-                    Parent
-                    <select className={input} value={form.data.parent_id ?? ''} onChange={(event) =>
-                        form.setData('parent_id', event.target.value === '' ? null : Number(event.target.value))}>
-                        <option value="">Top level</option>
-                        {availableParents.map(({ item, level }) => (
-                            <option key={item.id} value={item.id}>{'— '.repeat(level)}{item.title}</option>
-                        ))}
-                    </select>
-                </label>
-                {form.errors.parent_id && <p role="alert" className="text-sm text-destructive">{form.errors.parent_id}</p>}
-                <label className="grid gap-1.5 text-sm font-medium">
-                    Link type
-                    <select className={input} value={form.data.link_type} onChange={(event) => form.setData('link_type', event.target.value)}>
-                        {linkTypes.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}
-                    </select>
-                </label>
-                {form.errors.link_type && <p role="alert" className="text-sm text-destructive">{form.errors.link_type}</p>}
+                <div className="grid gap-1.5" data-invalid={Boolean(form.errors.parent_id) || undefined}>
+                    <label htmlFor="menu-parent" className="text-sm font-medium">Parent</label>
+                    <SelectField id="menu-parent" name="parent_id" value={String(form.data.parent_id ?? '')} placeholder="Top level"
+                        required={false} invalid={Boolean(form.errors.parent_id)}
+                        describedBy={form.errors.parent_id ? 'menu-parent-error' : undefined}
+                        options={availableParents.map(({ item, level }) => ({
+                            value: String(item.id), label: '— '.repeat(level) + item.title,
+                        }))}
+                        onChange={(value) => form.setData('parent_id', value === '' ? null : Number(value))} />
+                    {form.errors.parent_id && <p id="menu-parent-error" role="alert" className="text-sm text-destructive">{form.errors.parent_id}</p>}
+                </div>
+                <div className="grid gap-1.5" data-invalid={Boolean(form.errors.link_type) || undefined}>
+                    <label htmlFor="menu-link-type" className="text-sm font-medium">Link type</label>
+                    <SelectField id="menu-link-type" name="link_type" value={form.data.link_type}
+                        required invalid={Boolean(form.errors.link_type)} allowClear={false}
+                        describedBy={form.errors.link_type ? 'menu-link-type-error' : undefined}
+                        options={linkTypes} onChange={(value) => form.setData('link_type', value)} />
+                    {form.errors.link_type && <p id="menu-link-type-error" role="alert" className="text-sm text-destructive">{form.errors.link_type}</p>}
+                </div>
                 {form.data.link_type !== 'none' && <AccountField id="menu-target" label="Destination" required maxLength={255}
                     value={form.data.target} error={form.errors.target}
                     onChange={(event) => form.setData('target', event.target.value)} />}
@@ -131,19 +119,27 @@ function MenuEditor({ item, rows, linkTypes, store, close }: {
                 <div className="flex flex-wrap gap-2">
                     <button className={primary} disabled={form.processing || deletion.processing}>{item ? 'Save item' : 'Add item'}</button>
                     {item && <button type="button" className={button} onClick={close}>Cancel edit</button>}
-                    {item && !hasChildren && <button type="button" className={button + ' text-destructive'}
-                        disabled={form.processing || deletion.processing} onClick={() => {
-                            if (window.confirm('Remove this menu item?')) {
-                                setDeletionError('')
-                                deletion.delete(url, {
-                                    preserveScroll: true,
-                                    onSuccess: close,
-                                    onError: (errors) => setDeletionError(errors.menu ?? 'Could not remove this item.'),
-                                })
-                            }
-                        }}>Remove item</button>}
+                    {item && !hasChildren && <ConfirmDialog
+                        trigger={<button type="button" className={button + ' text-destructive'}
+                            disabled={form.processing || deletion.processing}>Remove item</button>}
+                        title="Remove this menu item?"
+                        description={item.title + ' will be removed from navigation.'}
+                        action="Remove menu item"
+                        open={confirmRemoval}
+                        onOpenChange={(open) => { setDeletionError(''); setConfirmRemoval(open) }}
+                        busy={deletion.processing}
+                        error={deletionError}
+                        onConfirm={() => {
+                            if (deletion.processing) return
+                            setDeletionError('')
+                            deletion.delete(url, {
+                                preserveScroll: true,
+                                onSuccess: close,
+                                onError: (errors) => setDeletionError(errors.menu ?? 'Could not remove this item.'),
+                            })
+                        }}
+                    />}
                 </div>
-                {deletionError && <p role="alert" className="text-sm text-destructive">{deletionError}</p>}
             </form>
         </section>
     )
@@ -156,12 +152,33 @@ export default function MenuSettings({ items, actions, linkTypes }: {
     const [reordering, setReordering] = useState(false)
     const [orderError, setOrderError] = useState('')
     const file = useForm({ document: '', confirm: false })
+    const [importFile, setImportFile] = useState<File | null>(null)
+    const [reading, setReading] = useState(false)
+    const fileRead = useRef(0)
     const rows = treeRows(items)
     const current = items.find((item) => item.id === selected) ?? null
 
-    function move(row: TreeRow, position: number) {
+    async function selectImport(next: File | null) {
+        const read = ++fileRead.current
+        setImportFile(next)
+        file.setData('document', '')
+        file.clearErrors('document')
+        setReading(Boolean(next))
+        if (!next) return
+
+        try {
+            const contents = await next.text()
+            if (read === fileRead.current) file.setData('document', contents)
+        } catch {
+            if (read === fileRead.current) file.setError('document', 'Could not read this menu file.')
+        } finally {
+            if (read === fileRead.current) setReading(false)
+        }
+    }
+
+    function move(id: number, parent: number | null, position: number) {
         setOrderError('')
-        router.patch(actions.reorder, { id: row.item.id, parent_id: row.item.parent_id, position }, {
+        router.patch(actions.reorder, { id, parent_id: parent, position }, {
             preserveScroll: true,
             onStart: () => setReordering(true),
             onFinish: () => setReordering(false),
@@ -178,21 +195,10 @@ export default function MenuSettings({ items, actions, linkTypes }: {
                     <h2 id="menu-tree" className="text-lg font-semibold">Menu items</h2>
                     {orderError && <p role="alert" className="text-sm text-destructive">{orderError}</p>}
                     {rows.length === 0 && <p className="text-sm text-muted-foreground">No menu items yet.</p>}
-                    <ul className="grid gap-1">
-                        {rows.map((row) => (
-                            <li key={row.item.id} style={{ paddingInlineStart: Math.min(row.level, 8) * 12 }}
-                                className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-1 py-2 last:border-0">
-                                <button type="button" className={button} aria-pressed={row.item.id === selected}
-                                    onClick={() => setSelected(row.item.id)}>{row.item.title}</button>
-                                <div className="flex gap-1">
-                                    <button type="button" className={button} aria-label={'Move ' + row.item.title + ' up'}
-                                        disabled={reordering || row.position === 0} onClick={() => move(row, row.position - 1)}>↑</button>
-                                    <button type="button" className={button} aria-label={'Move ' + row.item.title + ' down'}
-                                        disabled={reordering || row.position + 1 === row.count} onClick={() => move(row, row.position + 1)}>↓</button>
-                                </div>
-                            </li>
-                        ))}
-                    </ul>
+                    <SortableMenuTree items={items} disabled={reordering} onMove={move} renderItem={(item) => (
+                        <button type="button" className={button} aria-pressed={item.id === selected}
+                            onClick={() => setSelected(item.id)}>{item.title}</button>
+                    )} />
                 </section>
                 <MenuEditor key={current?.id ?? 'new'} item={current} rows={rows} store={actions.store} linkTypes={linkTypes}
                     close={() => setSelected(null)} />
@@ -204,21 +210,33 @@ export default function MenuSettings({ items, actions, linkTypes }: {
                 </div>
                 <form className="grid gap-3" onSubmit={(event) => {
                     event.preventDefault()
-                    file.post(actions.import, { onSuccess: () => { setSelected(null); file.reset() } })
+                    if (reading || file.processing) return
+                    file.post(actions.import, { onSuccess: () => {
+                        setSelected(null)
+                        setImportFile(null)
+                        file.reset()
+                    } })
                 }}>
+                    <div className="grid gap-1.5">
+                        <label htmlFor="menu-import-file" className="text-sm font-medium">Menu JSON file</label>
+                        <UploadField id="menu-import-file" accept={{ 'application/json': ['.json'] }} maxSize={1024 * 1024}
+                            file={importFile} invalid={Boolean(file.errors.document)}
+                            describedBy={file.errors.document ? 'menu-document-error' : undefined}
+                            onChange={(next) => { if (!file.processing) void selectImport(next) }} />
+                    </div>
                     <label className="grid gap-1.5 text-sm font-medium">
                         Menu JSON
-                        <textarea rows={6} className={input + ' font-mono'} value={file.data.document} required
+                        <textarea rows={6} className={input + ' font-mono'} value={file.data.document} required disabled={reading || file.processing}
                             onChange={(event) => file.setData('document', event.target.value)} />
                     </label>
-                    {file.errors.document && <p role="alert" className="text-sm text-destructive">{file.errors.document}</p>}
+                    {file.errors.document && <p id="menu-document-error" role="alert" className="text-sm text-destructive">{file.errors.document}</p>}
                     <label className="flex items-center gap-2 text-sm">
                         <input type="checkbox" checked={file.data.confirm}
                             onChange={(event) => file.setData('confirm', event.target.checked)} />
                         Replace all existing menu items
                     </label>
                     {file.errors.confirm && <p role="alert" className="text-sm text-destructive">{file.errors.confirm}</p>}
-                    <button className={primary + ' justify-self-start'} disabled={!file.data.confirm || file.processing}>Import menu</button>
+                    <button className={primary + ' justify-self-start'} disabled={!file.data.confirm || reading || file.processing}>Import menu</button>
                 </form>
             </section>
         </div>

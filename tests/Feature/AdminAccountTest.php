@@ -128,6 +128,7 @@ class AdminAccountTest extends TestCase
             ->assertJsonPath('props.permissions.manageAdmins', true)
             ->assertJsonPath('props.links.admins', '/office/admins')
             ->assertJsonPath('props.accounts.1.email', $managed->email)
+            ->assertJsonPath('props.pagination.page', 1)
             ->assertJsonMissingPath('props.accounts.1.password')
             ->assertJsonMissingPath('props.accounts.1.remember_token')
             ->assertDontSee($managed->password);
